@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { labDigest } from "../../scripts/lab-studio-drift.mjs";
+import { labDigest, run } from "../../scripts/lab-studio-drift.mjs";
 import { HELPERS, REPO_ROOT, abs, commitAll, fixture, git, jsonOf, labUpstream, readJson, readText, runNode, studioCheckout, tempDir, writeFiles } from "./helpers/fixtures.mjs";
 
 const OLD = "d362e1c8752b398307ae84341ccc82fec63b595f";
@@ -578,4 +578,170 @@ test("AC1/AC33: against the synthetic fleet, a lesson that upstream gains is app
   const recorded = readJson(path.join(portfolio, "studio", "sources.json"));
   assert.deepEqual(Object.keys(recorded), ["_provenance", ...labKeys(1, 21)]);
   assert.deepEqual(recorded.lab21, { source: "labs/lab21.md", sourceHash: labDigest(Buffer.from(lessonText(21))), studio: "views/v21.tsx", studioExists: true }, "the studio path follows views/v20.tsx");
+});
+
+test("AC31/AC33: multiple new lessons straddling lab99 and lab100 are discovered and accepted in numeric, not lexical, order", () => {
+  const { dir } = studioCopy();
+  const upstream = labUpstreamTo(101);
+  const file = place(dir, manifestTo(upstream, 98));
+  fs.appendFileSync(lessonFile(upstream, 97), "A changed existing lesson.\n");
+  const before = snapshot(dir);
+  const changedLabs = ["lab97", "lab99", "lab100", "lab101"];
+  const checked = drift(dir, upstream);
+  assert.equal(checked.code, 1, checked.stderr);
+  assert.deepEqual(jsonOf(checked.stdout), { status: "drift", previousCommit: OLD, targetCommit: NEW, changedLabs });
+  assert.deepEqual(snapshot(dir), before, "checking the numerically ordered sequence writes nothing");
+  const accepted = drift(dir, upstream, ["--accept"]);
+  assert.equal(accepted.code, 0, accepted.stderr);
+  assert.deepEqual(jsonOf(accepted.stdout), { status: "accepted", previousCommit: OLD, targetCommit: NEW, changedLabs });
+  assert.equal(readText(file), render(manifestTo(upstream, 101, NEW), PLAIN), "the existing hash and all three new entries are persisted in numeric order");
+});
+
+test("AC33: a compact manifest uses the default indentation for appended entries and otherwise keeps its bytes", () => {
+  const { dir } = studioCopy();
+  const upstream = labUpstreamTo(21);
+  const manifest = manifestTo(upstream, 20);
+  manifest.lab20.studioExists = false;
+  const file = path.join(dir, ...MANIFEST.split("/"));
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  const accepted = drift(dir, upstream, ["--accept"]);
+  assert.equal(accepted.code, 0, accepted.stderr);
+  const expected = structuredClone(manifest);
+  expected._provenance.commit = NEW;
+  const entry = entryOf(upstream, 21);
+  const appended = [
+    '  "lab21": {',
+    `    "source": ${JSON.stringify(entry.source)},`,
+    `    "sourceHash": ${JSON.stringify(entry.sourceHash)},`,
+    `    "studio": ${JSON.stringify(entry.studio)},`,
+    '    "studioExists": true',
+    "  }",
+  ].join("\n");
+  assert.equal(readText(file), `${JSON.stringify(expected).slice(0, -1)},\n${appended}}`, "the original compact text has only its commit changed and one default-indented entry appended");
+  assert.equal(readJson(file).lab20.studioExists, false, "an existing false flag is preserved");
+  assert.equal(readJson(file).lab21.studioExists, true, "the new entry receives true independently of the old flag");
+  const once = fs.readFileSync(file);
+  assert.equal(drift(dir, upstream, ["--accept"]).code, 0);
+  assert.deepEqual(fs.readFileSync(file), once, "a second accept does not reformat the compact portion");
+});
+
+test("AC33: entry and field indentation are detected independently and whitespace around the root closing brace survives expansion", () => {
+  const { dir } = studioCopy();
+  const upstream = labUpstreamTo(21);
+  const manifest = manifestTo(upstream, 20);
+  manifest.lab20.studio = "views/$section/v20.tsx";
+  manifest.lab20.studioExists = false;
+  const format = (value) => JSON.stringify(value, null, 2)
+    .replace(/^  (?=["}])/gm, "   ")
+    .replace(/^    (?=")/gm, "       ")
+    .replace(/\n}$/, "\n \t\n}\t \n\n");
+  const file = path.join(dir, ...MANIFEST.split("/"));
+  fs.writeFileSync(file, format(manifest));
+  const accepted = drift(dir, upstream, ["--accept"]);
+  assert.equal(accepted.code, 0, accepted.stderr);
+  const expected = structuredClone(manifest);
+  expected._provenance.commit = NEW;
+  expected.lab21 = { ...entryOf(upstream, 21), studio: "views/$section/v21.tsx" };
+  assert.equal(readText(file), format(expected), "three-space entry indentation, seven-space fields, literal dollar signs, existing false and trailing whitespace all survive");
+  const check = drift(dir, upstream);
+  assert.equal(check.code, 0, check.stderr);
+  assert.deepEqual(jsonOf(check.stdout).changedLabs, []);
+});
+
+test("AC1/AC31: a regular file named labs is not a discovery directory when the manifest's sources live elsewhere", () => {
+  const { dir } = studioCopy();
+  const upstream = labUpstream();
+  fs.renameSync(path.join(upstream, "labs"), path.join(upstream, "lessons"));
+  fs.writeFileSync(path.join(upstream, "labs"), "Not a directory.\n");
+  const manifest = readJson(fixture("lab-sources", "portfolio", "apps", "lab-studio", "lab-sources.json"));
+  for (const key of LABS) manifest[key].source = `lessons/${key}.md`;
+  const file = place(dir, manifest);
+  const before = snapshot(dir);
+  const checked = drift(dir, upstream);
+  assert.equal(checked.code, 0, checked.stderr);
+  assert.deepEqual(jsonOf(checked.stdout), { status: "in-sync", previousCommit: OLD, targetCommit: NEW, changedLabs: [] });
+  assert.deepEqual(snapshot(dir), before);
+  const accepted = drift(dir, upstream, ["--accept"]);
+  assert.equal(accepted.code, 0, accepted.stderr);
+  manifest._provenance.commit = NEW;
+  assert.equal(readText(file), render(manifest, PLAIN), "only the commit changes; no lab is invented from the ordinary file");
+});
+
+/** Real fixture files with one filesystem operation replaced to exercise an OS failure deterministically, without changing host permissions. */
+async function driftWithFs(dir, upstream, extra, overrides) {
+  let stdout = "";
+  let stderr = "";
+  const code = await run(["--portfolio", dir, "--upstream", upstream, "--commit", NEW, ...extra], {
+    cwd: REPO_ROOT,
+    env: {},
+    fs: { ...fs, ...overrides },
+    stdout: (text) => { stdout += text; },
+    stderr: (text) => { stderr += text; },
+  });
+  return { code, stdout, stderr };
+}
+
+test("AC34: an unreadable discovery directory is fatal before any manifest write, both with and without accept", async () => {
+  const { dir } = studioCopy();
+  const upstream = labUpstreamTo(21);
+  const labs = path.join(upstream, "labs");
+  const before = snapshot(dir);
+  let attempts = 0;
+  for (const extra of [[], ["--accept"]]) {
+    const result = await driftWithFs(dir, upstream, extra, {
+      readdirSync(directory, ...options) {
+        if (path.resolve(directory) !== labs) return fs.readdirSync(directory, ...options);
+        attempts += 1;
+        throw Object.assign(new Error(`EACCES: permission denied, scandir '${directory}'`), { code: "EACCES" });
+      },
+    });
+    assert.equal(result.code, 2, result.stderr);
+    assert.equal(result.stdout, "", "a discovery failure emits no successful report");
+    assert.match(result.stderr, /^lab-studio-drift: .*EACCES/);
+    assert.deepEqual(snapshot(dir), before, "neither the commit nor any partial new entry is written");
+  }
+  assert.equal(attempts, 2, "each invocation really attempted enumeration");
+});
+
+test("AC34: a newly discovered lesson disappearing before hashing is fatal and does not partially accept the manifest", async () => {
+  const { dir } = studioCopy();
+  const upstream = labUpstreamTo(21);
+  const disappearing = lessonFile(upstream, 21);
+  const before = snapshot(dir);
+  let attempts = 0;
+  const result = await driftWithFs(dir, upstream, ["--accept"], {
+    readFileSync(file, ...options) {
+      if (path.resolve(file) === disappearing) {
+        attempts += 1;
+        fs.unlinkSync(disappearing); // a concurrent checkout can remove a file after enumeration and stat
+      }
+      return fs.readFileSync(file, ...options);
+    },
+  });
+  assert.equal(attempts, 1, "the file was discovered before the real read encountered ENOENT");
+  assert.equal(result.code, 2, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^lab-studio-drift: .*ENOENT/);
+  assert.deepEqual(snapshot(dir), before, "the complete original manifest and no temporary files remain");
+});
+
+test("AC34: failure to rename the expanded manifest is fatal, removes the staged file, and preserves every original byte", async () => {
+  const { dir } = studioCopy();
+  const upstream = labUpstreamTo(21);
+  const file = path.join(dir, ...MANIFEST.split("/"));
+  const before = snapshot(dir);
+  let attempts = 0;
+  const result = await driftWithFs(dir, upstream, ["--accept"], {
+    renameSync(from, to) {
+      attempts += 1;
+      assert.equal(path.resolve(to), file, "the rename targets the manifest");
+      assert.deepEqual(JSON.parse(fs.readFileSync(from, "utf8")), manifestTo(upstream, 21, NEW), "a complete expanded manifest was staged before the OS rejected the rename");
+      throw Object.assign(new Error(`EACCES: permission denied, rename '${from}'`), { code: "EACCES" });
+    },
+  });
+  assert.equal(attempts, 1, "the atomic replacement was actually attempted");
+  assert.equal(result.code, 2, result.stderr);
+  assert.equal(result.stdout, "", "an unsuccessful write never claims accepted");
+  assert.match(result.stderr, /^lab-studio-drift: .*EACCES/);
+  assert.deepEqual(snapshot(dir), before, "the old manifest survives intact and no staged file is left");
 });
