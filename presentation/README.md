@@ -1,6 +1,6 @@
 # AI SDLC Orchestrator: architecture briefing deck
 
-`dist/index.html` is the briefing: one self-contained HTML file (about 267 KB, with the production walkthrough drawn inline), no server, no dependencies. It is generated from the Markdown under `content/` by `build.mjs`, which also writes the read-aloud script to `../presenter/PRESENTER-SCRIPT.md`. Edit the sources, rebuild, commit both outputs.
+`dist/index.html` is the briefing: one self-contained HTML file (about 271 KB, with the production walkthrough drawn inline), no server, no dependencies. It is generated from the Markdown under `content/` by `build.mjs`, which also writes the read-aloud script to `../presenter/PRESENTER-SCRIPT.md`. Edit the sources, rebuild, commit both outputs.
 
 12 slides, 30 minutes. The deck follows the specs in `../specs/` and the plan in `../plan.md`; every spec path on a slide is a real file in this repository. It describes this repository as the **instance** of the public `ai-sdlc-factory` **engine** (v0.2.0): the fleet's data lives here, the code that renders and runs it is a pinned dependency. Both repositories are public, so the deck, its notes and its sources say so.
 
@@ -31,7 +31,7 @@ Open `dist/index.html`. The deck remembers the theme, the agenda time zone and t
 |---|---|---|
 | 3 | the S1 to S5 groups of the topology | pin a workstream: the callout under the diagram becomes that workstream's role, inputs and outputs, with a link to its slide. Press the same group again, or `Esc` on it, to restore the callout |
 | 6 | the three `changePolicy` buttons | re-file three findings (a correction, an addition, a judgement call) between the drift report's `## Recommended` and `## For a human` and the pull request that `implement-<projectKey>` opens; under `judgement-and-flag` the pull request gains `## Judgement calls — review these` and `## For a human` is omitted |
-| 8 | the decision tree and the five edge chips | answer Yes or No, or press an edge to walk straight to its mode and read why |
+| 8 | the decision tree and the six edge chips | answer Yes or No, or press an edge to walk straight to its mode and read why |
 | 9, 11 | the pilot stepper and the knowledge check | step through the six production milestones; answer the quiz |
 
 `Space` and `Enter` press whichever button, link or tab has focus instead of changing slide (in the deck and in the speaker window); with the slides themselves focused, `Space` advances. The *Skip to slides* link moves focus to the slides without changing the slide or the address (in `#/speaker` it reads *Skip to speaker notes* and lands on the notes).
