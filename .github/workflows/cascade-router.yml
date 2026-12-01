@@ -30,6 +30,7 @@ jobs:
           - pipeline-showcase
           - github-intermediate
           - ai-sdlc
+          - ai-cost-oracle
         include:
           - edgeId: ghec-admin
             upstreamRepo: johnhain-msft/gh-admin-msft
@@ -286,6 +287,37 @@ jobs:
               - johnhain-msft
             importCommands:
               - npm run import:ai-sdlc -- <checkout>
+            preflightCommands: []
+            buildCommands:
+              - npm run build
+              - STUDIO_ORIGIN=https://studio.example.com npm run build:catalog
+            verifyCommands:
+              - npm run typecheck
+              - npm run lint
+              - npm test
+              - npm run test:studio
+              - npx playwright test tests/browser/sites.spec.ts
+          - edgeId: ai-cost-oracle
+            upstreamRepo: johnhain-msft/ai-cost-oracle
+            upstreamKey: ai-cost-oracle
+            upstreamSlug: AI_COST_ORACLE
+            upstreamDefaultBranch: main
+            initialBaselineSha: 141b839b017b2105273e7102b9f62b0b769bd2b6
+            downstreamRepo: johnhain-msft/portfolio
+            mode: mechanical
+            schedule: 17 */6 * * *
+            onCommitOnlyAdvance: noop
+            stateVariable: SDLC_SYNC_STATE_AI_COST_ORACLE
+            provenanceFile: public/ai-cost-oracle/source.json
+            provenanceJsonPointer: /commit
+            onBots:
+              - mfg-msft-ai-sdlc[bot]
+            branchName: sdlc/cascade-ai-cost-oracle
+            closeOlderKey: sdlc-cascade-ai-cost-oracle
+            reviewers:
+              - johnhain-msft
+            importCommands:
+              - npm run import:ai-cost-oracle -- <checkout>
             preflightCommands: []
             buildCommands:
               - npm run build

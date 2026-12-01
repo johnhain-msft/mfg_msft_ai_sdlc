@@ -1,0 +1,322 @@
+---
+on:
+  schedule:
+    - cron: 37 7 * * 2
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: "Optional guard: must be empty or equal the configured target repository"
+        type: string
+      correlation_id:
+        description: Correlation id recorded in run context and failure issues
+        type: string
+      extra_instructions:
+        description: Extra instructions appended after the registration instructions
+        type: string
+      dry_run:
+        description: When true, create no branch, pull request or issue
+        type: boolean
+        default: false
+  bots:
+    - mfg-msft-ai-sdlc[bot]
+concurrency:
+  group: sdlc-drift-ai-cost-oracle
+  cancel-in-progress: false
+permissions:
+  actions: read
+  contents: read
+  issues: read
+  pull-requests: read
+network:
+  allowed:
+    - docs.github.com
+    - github.com
+    - platform.claude.com
+checkout:
+  - repository: johnhain-msft/ai-cost-oracle
+    path: ai-cost-oracle
+    current: true
+    github-app:
+      client-id: ${{ vars.APP_CLIENT_ID }}
+      private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      repositories:
+        - ai-cost-oracle
+mcp-servers:
+  context7:
+    args:
+      - -y
+      - "@upstash/context7-mcp@latest"
+    command: npx
+  microsoft-learn:
+    type: http
+    url: https://learn.microsoft.com/api/mcp
+pre-agent-steps:
+  - run: npm ci --ignore-scripts
+  - name: Prepare run context
+    env:
+      CONFIGURED_TARGET_REPO: johnhain-msft/ai-cost-oracle
+      TARGET_REPO_INPUT: ${{ inputs.target_repo }}
+      CORRELATION_ID: ${{ inputs.correlation_id }}
+      EXTRA_INSTRUCTIONS: ${{ inputs.extra_instructions }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/prepare-run.mjs" --out /tmp/gh-aw/agent --target-repo "$TARGET_REPO_INPUT" --correlation-id "$CORRELATION_ID" --extra-instructions "$EXTRA_INSTRUCTIONS" --dry-run "$DRY_RUN"
+  - name: Deduplicate open pull requests
+    env:
+      CONFIGURED_TARGET_REPO: johnhain-msft/ai-cost-oracle
+      APP_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/dedupe-open-prs.mjs" --out /tmp/gh-aw/agent --target-repo "$CONFIGURED_TARGET_REPO" --close-older-key sdlc-drift-ai-cost-oracle --upkeep-strategy content-and-docs-sync --project ai-cost-oracle
+  - name: Find the watch index of the previous run
+    env:
+      GH_TOKEN: ${{ github.token }}
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/previous-watch-index.mjs" --out /tmp/gh-aw/agent --workflow drift-ai-cost-oracle.lock.yml --artifact sdlc-watch-index-ai-cost-oracle
+  - name: Snapshot watched sources and package manifests
+    env:
+      CONFIGURED_TARGET_REPO: johnhain-msft/ai-cost-oracle
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/snapshot-watch-sources.mjs" --out /tmp/gh-aw/agent --project ai-cost-oracle --checkout ai-cost-oracle --previous /tmp/gh-aw/agent/previous
+  - name: Upload the watch index
+    if: inputs.dry_run != true
+    uses: actions/upload-artifact@v4
+    with:
+      name: sdlc-watch-index-ai-cost-oracle
+      path: /tmp/gh-aw/agent/sources/watch-index.json
+      if-no-files-found: error
+post-steps:
+  - name: ( set -euo pipefail; venv="${RUNNER_TEMP:?RUNNER_TEMP is not set}/ai-cost-oracle-venv"; python3 -m venv "$venv"; "$venv/bin/python" -m pip install pytest; "$venv/bin/python" -m pytest tests/ -v )
+    run: ( set -euo pipefail; venv="${RUNNER_TEMP:?RUNNER_TEMP is not set}/ai-cost-oracle-venv"; python3 -m venv "$venv"; "$venv/bin/python" -m pip install pytest; "$venv/bin/python" -m pytest tests/ -v )
+    working-directory: ai-cost-oracle
+safe-outputs:
+  github-app:
+    client-id: ${{ vars.APP_CLIENT_ID }}
+    private-key: ${{ secrets.APP_PRIVATE_KEY }}
+    repositories:
+      - ai-cost-oracle
+  report-failure-as-issue: false
+  threat-detection:
+    continue-on-error: false
+  create-pull-request:
+    target-repo: johnhain-msft/ai-cost-oracle
+    title-prefix: "chore(sdlc-drift): "
+    labels:
+      - automated
+      - sdlc-drift
+      - needs-review
+    reviewers:
+      - johnhain-msft
+    draft: false
+    branch-prefix: sdlc/
+    preserve-branch-name: true
+    recreate-ref: false
+    close-older-pull-requests: false
+    close-older-key: sdlc-drift-ai-cost-oracle
+    if-no-changes: error
+    exclude-lock-yml: true
+    protected-files:
+      policy: blocked
+      exclude: []
+    auto-merge: false
+    fallback-as-issue: true
+    max: 1
+    max-patch-size: 10240
+  create-issue:
+    target-repo: johnhain-msft/ai-cost-oracle
+    title-prefix: "[sdlc-drift] "
+    labels:
+      - automated
+      - sdlc-drift
+      - drift-report
+    close-older-issues: false
+    max: 1
+engine:
+  id: copilot
+  copilot-sdk: true
+  env:
+    COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+  args:
+    - --allow-url
+    - docs.github.com
+    - --allow-url
+    - github.com
+    - --allow-url
+    - platform.claude.com
+tools:
+  web-fetch: {}
+  bash:
+    - cat
+    - cd
+    - curl
+    - date
+    - find
+    - git
+    - grep
+    - head
+    - ls
+    - node
+    - python3
+    - tail
+    - wc
+  edit: {}
+jobs:
+  detection:
+    if: needs.agent.result == 'success'
+  safe_outputs:
+    if: needs.agent.result == 'success' && inputs.dry_run != true
+  conclusion:
+    if: inputs.dry_run != true
+  escalate_failure:
+    needs:
+      - agent
+      - detection
+      - safe_outputs
+    if: failure() && inputs.dry_run != true
+    detection-gate: status-only
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |-
+            /package.json
+            /package-lock.json
+            /sdlc.yaml
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - name: Escalate gate failure
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_ID: drift-ai-cost-oracle
+          TARGET_REPO: johnhain-msft/ai-cost-oracle
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/escalate-gate-failure.mjs" --workflow-id "$WORKFLOW_ID" --target-repo "$TARGET_REPO" --correlation-id "$CORRELATION_ID" --run-url "$RUN_URL"
+  implement_report:
+    needs:
+      - safe_outputs
+    if: needs.safe_outputs.result == 'success' && needs.safe_outputs.outputs.created_issue_number != '' && inputs.dry_run != true
+    permissions:
+      actions: write
+    steps:
+      - name: Start the implementation of the drift report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_FILE: implement-ai-cost-oracle.lock.yml
+          REPORT_ISSUE: ${{ needs.safe_outputs.outputs.created_issue_number }}
+          CORRELATION_ID: ${{ inputs.correlation_id || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+        run: gh workflow run "$WORKFLOW_FILE" --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f report_issue="$REPORT_ISSUE" -f correlation_id="$CORRELATION_ID"
+---
+
+# Upkeep: ai-cost-oracle
+
+You maintain the repository `johnhain-msft/ai-cost-oracle`, checked out at `ai-cost-oracle/` in the workspace. Work only inside that checkout and follow the registration instructions below.
+
+## Registration instructions
+
+Keep the Claude model pricing table, Copilot CLI telemetry schema, plugin manifests and documentation current against watched Anthropic and GitHub Copilot sources.
+
+You maintain the cost-oracle plugin in this repository: a Python tool that predicts what an AI request will cost before it is spent, in US dollars for Claude (token counts priced at the published API rates) and in AI credits (AIC) for GitHub Copilot (learned from the user's own session history). Your job is to keep its price table, its readers of the two session stores, its plugin manifests and its documentation current with the sources the orchestrator watches for this project.
+
+## What the repository holds
+
+- `skills/cost-oracle/scripts/pricing.py`: `CLAUDE_PRICES`, the USD price per million input and output tokens of each Claude model id; the cache read and cache write multipliers of the input rate (`CACHE_READ_MULTIPLIER`, `CACHE_WRITE_5M_MULTIPLIER`, `CACHE_WRITE_1H_MULTIPLIER`); and `NANO_AIU_PER_AIC`, the conversion from the nano-AIU that Copilot records to AIC.
+- `skills/cost-oracle/scripts/copilot_source.py`: reads the Copilot CLI session store `~/.copilot/session-store.db`; the AI credits that each request spent are `assistant_usage_events.total_nano_aiu`, in nano-AIU.
+- `skills/cost-oracle/scripts/claude_source.py`: reads the Claude Code transcripts `~/.claude/projects/*/*.jsonl` and the token usage of their assistant turns.
+- `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`: the plugin manifest and the marketplace entry. `pyproject.toml` holds the project version.
+- `skills/cost-oracle/SKILL.md` and `agents/cost-oracle.md`: the skill and the agent, which name the commands, the model ids and the folders in which Copilot CLI and Claude Code keep skills, agents and plugins.
+- `README.md` and `demo/demo.md`: the overview, with its install commands, and a recorded demo run, whose raw capture is `demo/transcript.txt`.
+- `tests/`: the pytest suite. `tests/test_pricing.py` pins the model lookup and the cost arithmetic.
+
+The other modules of `skills/cost-oracle/scripts/` (the estimator, the corpus, the feedback loop and the command line) learn from session history. No watched source covers them, so leave them alone.
+
+## What to do
+
+1. Read `/tmp/gh-aw/agent/sources/manifest.json` and the snapshots beside it first. A source that could not be fetched, and a package manifest pattern that matched no file, are limitations to report, never something to guess.
+2. Compare what the watched sources now say with what the repository states: the Anthropic pricing page (`platform.claude.com/docs/en/about-claude/pricing`) for the Claude model ids, their rates and the cache multipliers, and the Copilot CLI releases (`github.com/github/copilot-cli/releases`) and the Copilot documentation (`docs.github.com/en/copilot`) for commands, flags, plugin handling, the session store and the definition of an AI credit. Corroborate every proposed change through the `microsoft-learn` and `context7` MCP servers or by fetching the primary page itself; never change a price, a model id or a flag on the strength of a single unverified mention.
+3. When Anthropic publishes a new Claude model or a new rate for a model in the table, update `CLAUDE_PRICES` in `skills/cost-oracle/scripts/pricing.py`:
+   - Use the API model id as the sources print it, in the dash form that the table uses (a dot becomes a dash, as `normalize_model` does). When a source names a model without its id, record it as something you could not confirm and do not guess the id.
+   - Change the base input and output rate of the entry only. A price tier that `ModelPrice` cannot hold (batch, long context, a regional surcharge) is for a human; do not add a field for it.
+   - Change a cache multiplier only when the pricing page publishes a different multiple of the input rate, and `NANO_AIU_PER_AIC` only when GitHub documents a different conversion.
+   - Never remove a model: older transcripts and session stores still name retired ones. Report the retirement instead.
+   - Read `resolve_claude_price` before you add an id: it matches a date-suffixed id by prefix, in the order of the table, so an id that is a prefix of another comes after the longer one.
+   - Update the comment above the table that says when the rates were last confirmed.
+4. In the same change, update the matching unit tests: `tests/test_pricing.py` first, then any other test under `tests/` whose expected value follows from the rate or the id that you changed (search `tests/` for the model id and for the rates). A changed rate changes the expected cost of every test that prices that model, and a new model gets a test of its own. Work each expected value out by hand from the published rate (tokens times the rate per million), never by copying what the code under test returns.
+5. When a Copilot CLI release or the Copilot documentation changes what this repository relies on (the session store and the table or columns that `copilot_source.py` reads, the plugin and marketplace commands, the folders where plugins, skills and agents are installed, a renamed flag), update those references in the files that you may edit. Edit mechanically and never rewrite prose. You cannot open a user's session store here: when the release notes leave a schema change ambiguous, record it as something you could not confirm.
+6. Keep the versions aligned. `pyproject.toml` holds the version, `.claude-plugin/plugin.json` carries the same one, and `.claude-plugin/marketplace.json` declares none or the same one. Compare the three on every run and report a mismatch. Never raise a version yourself: a release is for a human to decide.
+7. Run `python3 -m pytest tests/ -v` before you finish and fix the cause of a failure. This sandbox has no route to the package registry, so pytest may be missing from it: when `python3` reports that the module is not found, do not try to install it; record the run as a limitation and check by hand the expected value of every test that you added or changed. The verification that runs after you finish installs pytest into a virtual environment of its own and runs the same command, and when it fails the run ends before a pull request is opened. Quote the result of your own run (the counts of tests passed and failed) in the pull request body when you could make one.
+8. Write a structured change summary for the pull request body: each change, the primary source URL that supports it, the test run, and anything you looked at but could not confirm.
+
+## Limits
+
+- Make source-backed changes only: no price, model id, flag or path that a corroborated source does not support. Do not rename files, delete files or invent a feature.
+- The pull request policy of this workflow refuses a patch that touches a protected file. Protected are `README.md`, `pyproject.toml`, `CODEOWNERS`, `AGENTS.md`, `DESIGN.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, the other dependency manifests and lock files, and everything below a top-level folder whose name starts with a dot (`.claude-plugin/` and `.github/` here). Do not edit them. When a corroborated change needs one (a rate or a command in `README.md`, a version in `pyproject.toml` or `.claude-plugin/plugin.json`), leave the file as it is and give the exact edit (file, current text, new text and source) to a human: under `## For a human` of the drift report, or in the body of the pull request of the implementation.
+- `demo/demo.md` and `demo/transcript.txt` are the recorded output of a real run: never edit them to match a new rate or model id. Name the lines that went stale and leave them for a human.
+- Do not edit the modules that this document leaves alone, `install.sh` or `assets/`, and never weaken, skip or delete a test to make a run pass.
+- Name the working branch `weekly-audit-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself.
+- Propose all updates through the pull request safe output for human review; never merge.
+- When nothing needs to change, record that outcome and do not open a pull request.
+
+## Run context
+
+Read `/tmp/gh-aw/agent/run-context.json` before you start; the orchestrator wrote it for this run.
+
+- When `extra_instructions` is not empty, follow it as well, after the instructions above and never in their place.
+- When `dry_run` is `true`, do not call `create_pull_request`. Do the same evaluation and write the pull request you would have proposed (branch, title, body, draft, labels, reviewers and the files it changes) under the key `proposal` of `/tmp/gh-aw/agent/dry-run-proposal.json`, which exists already: change it with the edit tool (the workflow refuses shell `>` redirection and heredocs).
+
+## Upkeep strategy: content-and-docs-sync
+
+Compare the watched-source snapshots with the target's documentation, labs and presentation content, and keep them in step with what a corroborated source supports.
+
+## Change policy: corrections-and-additions
+
+Within the limits of the registration instructions, your pull request applies source-backed corrections and additions: a correction is a change where a corroborated source contradicts what this repository says, and an addition is content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note). Judgement calls are not applied: list them under `## For a human`, which the implementation of the report leaves alone.
+
+## Watched sources
+
+Snapshots of these pages are in `/tmp/gh-aw/agent/sources/` (see `manifest.json` there for fetch results):
+
+- Anthropic Claude API pricing (docs): https://platform.claude.com/docs/en/about-claude/pricing
+- GitHub Copilot CLI releases (release-notes): https://github.com/github/copilot-cli/releases
+- GitHub Copilot documentation (docs): https://docs.github.com/en/copilot
+
+## What changed since the last run
+
+Start with `/tmp/gh-aw/agent/sources/changes.md`. It compares this run's snapshots with the watch index of the last successful run (its first line names that run, or says that there is none and why) and lists the changelog, feed and release entries that are new since then, each once with the sources that list it, the pages and cited pages whose text changed, with the files of this repository that cite them, and the sources that could not be fetched.
+
+When a source's first page lists none of the entries that the baseline knew, the snapshot step has read its older pages until one does, up to a limit; a source that still does not reach the baseline is listed under `## Possible gaps` with the period that neither run saw. Open the older pages of that source for that period yourself, decide those entries as well, and name the gap under `## Limitations` when you cannot.
+
+That list is your work list, and every item of it gets a decision. Triage each item first from its title and excerpt: search this repository for the feature, setting or product that it names. Open, read and corroborate the items that touch something this repository covers or should cover, and read an entry or a page with `curl --fail --silent --show-error --location <url>` whenever its excerpt is not enough to decide, piped into `grep` or `head` when the page is long: `curl` reaches the hosts of the watched URLs and of the cited pages and no other, there is no `web_fetch` tool, and the shell has no `wget` or `gh` and refuses a redirection or a heredoc. An item that does not concern this repository is not relevant: count it, but do not list it in the report. A long list is no reason to skip items: decide each one.
+
+## Drift report
+
+File a drift report when at least one item of the work list is recommended, could not be confirmed or is left for a human, or when this run has a limitation that a human has to know about: a source that could not be fetched, or a possible gap that you could not close. File it with exactly one `create_issue` call; a human reads it, and filing it starts its implementation: a run of the workflow `implement-ai-cost-oracle` researches every item under `## Recommended` and `## Could not confirm` again and opens one pull request that closes the report, starting from the report alone. Title it `Drift report: ai-cost-oracle YYYY-MM-DD` with the current UTC date (the `[sdlc-drift] ` prefix is added for you). When there is nothing of that kind (every item is not relevant or applied by your pull request, every source was fetched and every gap closed), file no report: call `noop` with one line that says how many items you triaged and which baseline you compared with. Your pull request lists the items that it applies; the report does not list them again.
+
+When the registration instructions above define a report of their own (such as `docs/_meta/audit-report.md` or `self-improvement-report.md`), write that report as they say on every run, a dry run and a run that changes nothing included, because the checks that run after you look for it; the body of the issue is that report followed by the sections below other than `## Summary`. Otherwise the body has these sections, in this order, and leaves out `## Recommended`, `## Could not confirm` and `## For a human` when they would be empty:
+
+- `## Summary`: the baseline run, what changed upstream since then and what this run did, including the pull request that it opened, if any, and one line that counts the items that you triaged as not relevant (never list them).
+- `## Recommended`: a task list (`- [ ] `) of the corrections and additions that this run did not change and should be changed: corrections, where a corroborated source contradicts this repository, and additions, content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note). Each item says what to change, names the files that it concerns and links its source.
+- `## Could not confirm`: a task list (`- [ ] `) of the claims that you could not corroborate, each with its source, what stopped you and the files that it would concern.
+- `## For a human`: a list of source-backed judgement calls left for a human reviewer, each with what the source announces, the files that it concerns and its source.
+- `## Limitations`: the sources that could not be fetched, the possible gaps that you could not close and the checks that could not run.
+
+Call `create_pull_request` before `create_issue` and name the pull request in the report. In a dry run call neither: `/tmp/gh-aw/agent/dry-run-proposal.json` exists already with `null` under `proposal` and `report`; replace the `null` of `report` with the report that you would have filed, `{ "title": ..., "body": ... }`, using the edit tool: the shell of this workflow refuses a redirection or a heredoc. Leave it `null` when you would have filed none.
+
+## Package manifests
+
+Dependency versions were snapshotted from files matching:
+
+- `pyproject.toml`
+
+## Build commands
+
+This project has no build commands.
+
+## Operating rules
+
+- Read `/tmp/gh-aw/agent/open-pr-dedup.json` before you call `create_pull_request`; skip the pull request when it lists a matching open pull request that you must not duplicate (`duplicate` is `true`: a match whose `decision` is `skip`), and list what you would have changed under `## Recommended` of the drift report instead. A match whose `decision` is `ignore` is an earlier pull request of this same workflow, which stays open and carries other items, the pull request of another upkeep or the implementation of an earlier report: none is a reason to skip. Never open a duplicate.
+- Corroborate every proposed change through the Microsoft Learn and Context7 servers or by fetching the cited page.
+- Commit rebuilt outputs and source edits to the working branch before you call `create_pull_request`.
+- Never run `git push`, `gh pr` or a write-method `gh api` call and never merge: pull requests and issues are created only through the `create_pull_request` and `create_issue` safe outputs.
+- The verification commands run after you finish; fix the cause of a failure rather than working around it.
+- If you find no drift, record that outcome and do not open a pull request.

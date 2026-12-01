@@ -337,6 +337,57 @@ projects:
       draft: false
       reviewers: []
 
+  # The cost-oracle plugin as an upstream: its drift audit keeps the Claude pricing table, the Copilot CLI telemetry schema and the plugin manifests current,
+  # and the ai-cost-oracle edge below cascades its SVG demo and documentation reader into the portfolio.
+  - projectKey: ai-cost-oracle
+    repo: johnhain-msft/ai-cost-oracle
+    defaultBranch: main
+    deconflictInRepoSchedules: none
+    deconflictWorkflowIds: []
+    driftAudit:
+      enabled: true
+      schedule: "37 7 * * 2"
+      upkeepStrategy: content-and-docs-sync
+      changePolicy: corrections-and-additions
+      instructions: Keep the Claude model pricing table, Copilot CLI telemetry schema, plugin manifests and documentation current against watched Anthropic and GitHub Copilot sources.
+      instructionsFile: instructions/ai-cost-oracle.md
+      knowledgeSources:
+        watchUrls:
+          - url: https://platform.claude.com/docs/en/about-claude/pricing
+            label: Anthropic Claude API pricing
+            kind: docs
+          - url: https://github.com/github/copilot-cli/releases
+            label: GitHub Copilot CLI releases
+            kind: release-notes
+          - url: https://docs.github.com/en/copilot
+            label: GitHub Copilot documentation
+            kind: docs
+        packageManifests:
+          - pyproject.toml
+        mcpServers:
+          microsoft-learn:
+            type: http
+            url: https://learn.microsoft.com/api/mcp
+          context7:
+            command: npx
+            args:
+              - -y
+              - "@upstash/context7-mcp@latest"
+      buildCommands: []
+      # The suite is pytest. The runner image has none, and the agent's sandbox cannot install it (no route to PyPI), so the gate installs it itself: into a virtual environment outside the checkout,
+      # because the image's python3 is Debian's, which is externally managed (PEP 668), and the gate has no business changing the runner's own python. It then runs the suite with that environment's python.
+      # pytest is unpinned, as in the target's own CI. Without this the post-step exits 1 on every run, and a failed gate stops the run before it files a report or a pull request
+      # (tests/s2/cost-oracle-gate.test.mjs).
+      verifyCommands:
+        - ( set -euo pipefail; venv="${RUNNER_TEMP:?RUNNER_TEMP is not set}/ai-cost-oracle-venv"; python3 -m venv "$venv"; "$venv/bin/python" -m pip install pytest; "$venv/bin/python" -m pytest tests/ -v )
+      draft: false
+      reviewers:
+        - johnhain-msft
+      # The agent runs python3 inside the sandbox (to work out a rate by hand, and the suite itself when pytest happens to be there); nothing else is added to the base allowlist.
+      agentSandbox:
+        bashCommands:
+          - python3
+
 dependencyEdges:
   - edgeId: ghec-admin
     upstreamRepo: johnhain-msft/gh-admin-msft
@@ -888,6 +939,54 @@ dependencyEdges:
     adaptationInstructions: ""
     allowedFiles:
       - public/ai-sdlc/**
+    protectedFilesExclude: []
+    autoMerge: false
+    immutableGates:
+      zeroDiffPaths: []
+
+  # The cost-oracle plugin cascades into the portfolio mechanically: the portfolio's importer (npm run import:ai-cost-oracle) publishes the SVG demo and the
+  # documentation reader and pins them to the delivered revision in public/ai-cost-oracle/source.json.
+  - edgeId: ai-cost-oracle
+    upstreamRepo: johnhain-msft/ai-cost-oracle
+    upstreamKey: ai-cost-oracle
+    upstreamSlug: AI_COST_ORACLE
+    upstreamDefaultBranch: main
+    initialBaselineSha: 141b839b017b2105273e7102b9f62b0b769bd2b6
+    downstreamRepo: johnhain-msft/portfolio
+    mode: mechanical
+    schedule: "17 */6 * * *"
+    onCommitOnlyAdvance: noop
+    stateVariable: SDLC_SYNC_STATE_AI_COST_ORACLE
+    provenanceFile: public/ai-cost-oracle/source.json
+    provenanceJsonPointer: /commit
+    branchName: sdlc/cascade-ai-cost-oracle
+    closeOlderKey: sdlc-cascade-ai-cost-oracle
+    reviewers:
+      - johnhain-msft
+    installDirectories:
+      - .
+      - apps/lab-studio
+    setupSteps:
+      - name: Install Microsoft Edge
+        run: npx playwright install --with-deps msedge
+        workingDirectory: .
+    importCommands:
+      - npm run import:ai-cost-oracle -- <checkout>
+    preflightCommands: []
+    acceptCommands: []
+    buildCommands:
+      - npm run build
+      - STUDIO_ORIGIN=https://studio.example.com npm run build:catalog
+    # Narrowed like the ghec-admin edge, for the same reason: the specification that covers the pages that this edge imports, not the full suite of the portfolio.
+    verifyCommands:
+      - npm run typecheck
+      - npm run lint
+      - npm test
+      - npm run test:studio
+      - npx playwright test tests/browser/sites.spec.ts
+    adaptationInstructions: ""
+    allowedFiles:
+      - public/ai-cost-oracle/**
     protectedFilesExclude: []
     autoMerge: false
     immutableGates:
