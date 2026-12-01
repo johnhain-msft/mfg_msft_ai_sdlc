@@ -9,7 +9,7 @@
     <div class="outcome outcome-mechanical" data-outcome="mechanical">
       <h2>Mechanical</h2>
       <p>Runs the import script, then the 7-leg portfolio gate.</p>
-      <ul class="edge-list" aria-label="Mechanical edges"><li><button type="button" class="edge-chip" data-edge="ghec-admin" aria-pressed="false">ghec-admin</button></li><li><button type="button" class="edge-chip" data-edge="github-intermediate" aria-pressed="false">github-intermediate</button></li><li><button type="button" class="edge-chip" data-edge="ai-sdlc" aria-pressed="false">ai-sdlc</button></li></ul>
+      <ul class="edge-list" aria-label="Mechanical edges"><li><button type="button" class="edge-chip" data-edge="ghec-admin" aria-pressed="false">ghec-admin</button></li><li><button type="button" class="edge-chip" data-edge="github-intermediate" aria-pressed="false">github-intermediate</button></li><li><button type="button" class="edge-chip" data-edge="ai-sdlc" aria-pressed="false">ai-sdlc</button></li><li><button type="button" class="edge-chip" data-edge="ai-cost-oracle" aria-pressed="false">ai-cost-oracle</button></li></ul>
     </div>
     <div class="outcome outcome-ai" data-outcome="ai">
       <h2>AI-Adaptation</h2>
@@ -26,6 +26,7 @@
     "edge-ghec-admin": { "result": "mechanical", "edge": "ghec-admin", "say": "ghec-admin: Mechanical.", "note": "`npm run import:ghec-admin` rebuilds the bundle; then the 7-leg gate verifies it.", "step": 2 },
     "edge-github-intermediate": { "result": "mechanical", "edge": "github-intermediate", "say": "github-intermediate: Mechanical, since its importer landed.", "note": "It began as AI-adaptation; `npm run import:github-intermediate` replaced the agent's edits.", "step": 2 },
     "edge-ai-sdlc": { "result": "mechanical", "edge": "ai-sdlc", "say": "ai-sdlc: Mechanical, a self-cascade.", "note": "`npm run import:ai-sdlc` pins this briefing into the portfolio.", "step": 2 },
+    "edge-ai-cost-oracle": { "result": "mechanical", "edge": "ai-cost-oracle", "say": "ai-cost-oracle: Mechanical.", "note": "`npm run import:ai-cost-oracle` publishes the SVG demo and docs reader.", "step": 2 },
     "edge-copilot-lab": { "result": "ai", "edge": "copilot-lab", "say": "copilot-lab: AI-Adaptation.", "note": "Workshop pages and Studio labs change together, so no single importer fits.", "step": 2 },
     "edge-pipeline-showcase": { "result": "ai", "edge": "pipeline-showcase", "say": "pipeline-showcase: AI-Adaptation.", "note": "Captured runs and their test expectations move together, inside the edge's allowed files.", "step": 2 }
   }</script>

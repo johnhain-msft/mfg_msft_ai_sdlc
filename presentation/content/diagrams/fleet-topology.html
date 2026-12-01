@@ -1,4 +1,4 @@
-<svg viewBox="0 0 1640 504" role="group" aria-label="Fleet topology. S1 renders the workflows for S2, S3 and S4. Four upstream repositories feed S2 upstream drift, then S3 hybrid router, then S4 cascade, then one downstream repository, portfolio. S5 bootstraps the fleet and cascades this repository, the fifth upstream, into the portfolio. Each workstream is a button: select one to inspect its inputs and outputs.">
+<svg viewBox="0 0 1640 504" role="group" aria-label="Fleet topology. S1 renders the workflows for S2, S3 and S4. Five upstream repositories (gh-admin-msft, copilot-lab, pipeline-showcase, github-intermediate, ai-cost-oracle) feed S2 upstream drift, then S3 hybrid router, then S4 cascade, then one downstream repository, portfolio. S5 bootstraps the fleet and cascades this repository, the sixth upstream, into the portfolio. Each workstream is a button: select one to inspect its inputs and outputs.">
 <title>Five workstreams, one control plane</title>
 
 <g data-hl="s1" role="img" aria-label="S1 manifest and reconciler: sdlc-reconcile, from the ai-sdlc-factory engine, renders every workflow and lockfile from sdlc.yaml">
@@ -12,13 +12,14 @@
 <path class="d-line-accent" d="M1096 102V136"/><path class="d-arrow-accent" d="M1096 150l-10-16h20z"/>
 </g>
 
-<g data-hl="s2" role="img" aria-label="S2 upstream drift: four upstream repositories (gh-admin-msft, copilot-lab, pipeline-showcase, github-intermediate) feed S2, which audits watched docs and cited pages, files a drift report and opens one reviewable pull request">
+<g data-hl="s2" role="img" aria-label="S2 upstream drift: five upstream repositories (gh-admin-msft, copilot-lab, pipeline-showcase, github-intermediate, ai-cost-oracle) feed S2, which audits watched docs and cited pages, files a drift report and opens one reviewable pull request">
 <rect class="d-box-dashed" x="12" y="124" width="288" height="282" rx="20"/>
-<text class="d-sub" x="36" y="160" font-size="22">4 upstream repos:</text>
-<rect class="d-box" x="34" y="176" width="244" height="44" rx="12"/><text class="d-small" x="54" y="206" font-size="22">gh-admin-msft</text>
-<rect class="d-box" x="34" y="230" width="244" height="44" rx="12"/><text class="d-small" x="54" y="260" font-size="22">copilot-lab</text>
-<rect class="d-box" x="34" y="284" width="244" height="44" rx="12"/><text class="d-small" x="54" y="314" font-size="22">pipeline-showcase</text>
-<rect class="d-box" x="34" y="338" width="244" height="44" rx="12"/><text class="d-small" x="54" y="368" font-size="22">github-intermediate</text>
+<text class="d-sub" x="36" y="158" font-size="22">5 upstream repos:</text>
+<rect class="d-box" x="34" y="170" width="244" height="40" rx="12"/><text class="d-small" x="54" y="198" font-size="22">gh-admin-msft</text>
+<rect class="d-box" x="34" y="216" width="244" height="40" rx="12"/><text class="d-small" x="54" y="244" font-size="22">copilot-lab</text>
+<rect class="d-box" x="34" y="262" width="244" height="40" rx="12"/><text class="d-small" x="54" y="290" font-size="22">pipeline-showcase</text>
+<rect class="d-box" x="34" y="308" width="244" height="40" rx="12"/><text class="d-small" x="54" y="336" font-size="22">github-intermediate</text>
+<rect class="d-box" x="34" y="354" width="244" height="40" rx="12"/><text class="d-small" x="54" y="382" font-size="22">ai-cost-oracle</text>
 <path class="d-line" d="M300 270H318"/><path class="d-arrow" d="M332 270l-14-9v18z"/>
 <rect class="d-box d-panel" x="332" y="150" width="280" height="240" rx="22"/>
 <rect class="d-badge" x="356" y="172" width="62" height="38" rx="19"/><text class="d-badge-text" x="387" y="199" font-size="22" text-anchor="middle">S2</text>
@@ -50,13 +51,13 @@
 <text class="d-sub" x="1292" y="304" font-size="22">human-merged PRs</text>
 </g>
 
-<g data-hl="s5" role="img" aria-label="S5 bootstrap and self-cascade: sdlc-bootstrap and sdlc-onboard set up the fleet, and mfg_msft_ai_sdlc, the fifth upstream, cascades itself into the portfolio through the ai-sdlc edge">
+<g data-hl="s5" role="img" aria-label="S5 bootstrap and self-cascade: sdlc-bootstrap and sdlc-onboard set up the fleet, and mfg_msft_ai_sdlc, the sixth upstream, cascades itself into the portfolio through the ai-sdlc edge">
 <path class="d-line-dashed" d="M1560 424V278"/><path class="d-arrow-purple" d="M1560 262l-10 16h20z"/>
 <text class="d-sub" x="1540" y="356" font-size="22" text-anchor="end">ai-sdlc edge</text>
 <rect class="d-box-purple d-panel" x="12" y="424" width="1616" height="72" rx="22"/>
 <rect class="d-badge d-badge-purple" x="36" y="441" width="62" height="38" rx="19"/><text class="d-badge-text d-badge-text-purple" x="67" y="468" font-size="22" text-anchor="middle">S5</text>
 <text class="d-text" x="118" y="470" font-size="30">Bootstrap &amp; Self-Cascade</text>
-<text class="d-sub" x="1604" y="469" font-size="22" text-anchor="end">sdlc-bootstrap, sdlc-onboard · 5th upstream: mfg_msft_ai_sdlc → portfolio</text>
+<text class="d-sub" x="1604" y="469" font-size="22" text-anchor="end">sdlc-bootstrap, sdlc-onboard · 6th upstream: mfg_msft_ai_sdlc → portfolio</text>
 </g>
 </svg>
 <script type="application/json" data-inspect>{

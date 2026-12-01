@@ -48,7 +48,7 @@ Filing the report starts stage two, the implement workflow for the same project.
 
 CLICK: Press corrections-and-additions, then judgement-and-flag, and watch the cards.
 
-The policy is set per project. Corrections only is the default, and self-improving-agents runs it: the agents fix only what a corroborated source contradicts, and every addition and judgment call waits for a person. Corrections and additions also lets them add what the sources announce and the repository doesn't cover yet, such as a new setting or MCP server. The administration and Copilot lab projects run that one today, and the Intermediate and Pipeline Showcase entries declare it for when their drift audits are enabled. Judgement and flag goes furthest: the agent makes judgment calls too, and the pull request carries a heading, Judgement calls, review these, listing each call with the files, the source and the alternatives it weighed. The orchestrator's own entry declares that policy, inactive while its drift audit is off.
+The policy is set per project. Corrections only is the default, and self-improving-agents runs it: the agents fix only what a corroborated source contradicts, and every addition and judgment call waits for a person. Corrections and additions also lets them add what the sources announce and the repository doesn't cover yet, such as a new setting or MCP server. The administration, Copilot lab and AI cost oracle projects run that one today, and the Intermediate and Pipeline Showcase entries declare it for when their drift audits are enabled. Judgement and flag goes furthest: the agent makes judgment calls too, and the pull request carries a heading, Judgement calls, review these, listing each call with the files, the source and the alternatives it weighed. The orchestrator's own entry declares that policy, inactive while its drift audit is off.
 
 The last line is the model. A project, and each cascade edge, can name its own, and the renderer writes it into the workflow's engine object. Leave it out and that engine chooses.
 
@@ -82,7 +82,7 @@ SOURCE: .github/workflows/cascade-router.yml · .github/workflows/sdlc-bridge-di
 
 SHOW: The question card on the left and two outcome cards on the right, each listing the fleet's edges as buttons.
 
-Every edge in sdlc.yaml has a mode, and the mode sets how much freedom the agent gets. The manifest declares five edges today: three mechanical and two AI-adaptation. I'll walk the tree on screen, then check it against the fleet.
+Every edge in sdlc.yaml has a mode, and the mode sets how much freedom the agent gets. The manifest declares six edges today: four mechanical and two AI-adaptation. I'll walk the tree on screen, then check it against the fleet.
 
 CLICK: Answer Yes to the first question.
 
@@ -102,7 +102,11 @@ Those two are the AI-adaptation edges. In the Copilot lab, a change has to land 
 
 CLICK: Press github-intermediate.
 
-This one started as an AI-adaptation edge, because nobody had written an importer. Once a script could rebuild its bundle, we converted it: the agent's edits were replaced by npm run import:github-intermediate, and the edge moved into the mechanical group. The administration workshop and this orchestrator repository are the other two. If a script can do the job, let the script do it.
+This one started as an AI-adaptation edge, because nobody had written an importer. Once a script could rebuild its bundle, we converted it: the agent's edits were replaced by npm run import:github-intermediate, and the edge moved into the mechanical group. The administration workshop, this orchestrator repository and the AI cost oracle are the other three. If a script can do the job, let the script do it.
+
+CLICK: Press ai-cost-oracle.
+
+The newest of them is the AI cost oracle, a plugin that predicts what a request will cost. Its importer publishes the SVG demo and the documentation reader into the portfolio, so a script does the whole job.
 
 CLICK: Press Start over. Answer No, then No.
 
@@ -112,4 +116,4 @@ ASK: Think of one repository in your own organization. Which mode would it be? S
 
 > Now the same pipeline, running in production.
 
-SOURCE: sdlc.yaml · .github/workflows/cascade-mechanical-ghec-admin.md · .github/workflows/cascade-ai-pipeline-showcase.md · specs/04-ai-downstream-adaptation.md · specs/05-packaging-bootstrap-and-governance.md · specs/06-actionable-upkeep.md · https://github.com/johnhain-msft/ai-sdlc-factory/blob/main/CHANGELOG.md
+SOURCE: sdlc.yaml · .github/workflows/cascade-mechanical-ghec-admin.md · .github/workflows/cascade-mechanical-ai-cost-oracle.md · .github/workflows/cascade-ai-pipeline-showcase.md · specs/04-ai-downstream-adaptation.md · specs/05-packaging-bootstrap-and-governance.md · specs/06-actionable-upkeep.md · https://github.com/johnhain-msft/ai-sdlc-factory/blob/main/CHANGELOG.md

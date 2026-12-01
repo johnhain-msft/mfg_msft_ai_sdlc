@@ -43,6 +43,7 @@ const SHOWCASE = [
 ];
 const INTERMEDIATE = ["public/github-intermediate/**"];
 const MECHANICAL = ["public/ghec-admin/**"];
+const COST_ORACLE = ["public/ai-cost-oracle/**"];
 const ZERO_DIFF = [
   "experiences/copilot-workshop/content/rules.ts",
   "experiences/copilot-workshop/content/source.ts",
@@ -88,6 +89,7 @@ test("AC47: the zeroDiffPaths of every AI edge equal the nineteen entries, in or
   }
   assert.deepEqual(edgeOf(preset, "ghec-admin").immutableGates.zeroDiffPaths, []);
   assert.deepEqual(edgeOf(preset, "github-intermediate").immutableGates.zeroDiffPaths, []);
+  assert.deepEqual(edgeOf(preset, "ai-cost-oracle").immutableGates.zeroDiffPaths, []);
 });
 
 test("AC47: none of the nineteen locked paths is included by any allowedFiles entry of any AI edge", () => {
@@ -120,20 +122,22 @@ test("AC47: cascade-ai-copilot-lab's allowed-files contains none of the locked g
   }
 });
 
-test("AC48: the showcase and intermediate workflows set allowed-files to exactly the lists, in order", () => {
+test("AC48: the showcase, intermediate and cost-oracle workflows set allowed-files to exactly the lists, in order", () => {
   assert.deepEqual(readWorkflow("cascade-ai-pipeline-showcase.md").frontmatter["safe-outputs"]["create-pull-request"]["allowed-files"], SHOWCASE);
   assert.deepEqual(readWorkflow("cascade-mechanical-github-intermediate.md").frontmatter["safe-outputs"]["create-pull-request"]["allowed-files"], INTERMEDIATE);
   assert.deepEqual(readWorkflow("cascade-mechanical-ghec-admin.md").frontmatter["safe-outputs"]["create-pull-request"]["allowed-files"], MECHANICAL);
+  assert.deepEqual(readWorkflow("cascade-mechanical-ai-cost-oracle.md").frontmatter["safe-outputs"]["create-pull-request"]["allowed-files"], COST_ORACLE);
 });
 
-test("AC43/AC48: the allowed-files of the four cascade workflows are pairwise disjoint, so each surface has exactly one writer", () => {
+test("AC43/AC48: the allowed-files of the five cascade workflows are pairwise disjoint, so each surface has exactly one writer", () => {
   const acks = buildAcks(request);
   const lists = {
     "cascade-mechanical-ghec-admin": MECHANICAL,
     "cascade-mechanical-github-intermediate": INTERMEDIATE,
+    "cascade-mechanical-ai-cost-oracle": COST_ORACLE,
     ...acks.ai.allowedFilesByWorkflow,
   };
-  assert.deepEqual(Object.keys(lists), ["cascade-mechanical-ghec-admin", "cascade-mechanical-github-intermediate", "cascade-ai-copilot-lab", "cascade-ai-pipeline-showcase"]);
+  assert.deepEqual(Object.keys(lists), ["cascade-mechanical-ghec-admin", "cascade-mechanical-github-intermediate", "cascade-mechanical-ai-cost-oracle", "cascade-ai-copilot-lab", "cascade-ai-pipeline-showcase"]);
   const names = Object.keys(lists);
   for (let first = 0; first < names.length; first += 1) {
     for (let second = first + 1; second < names.length; second += 1) {

@@ -108,12 +108,17 @@ test("deck states the fleet that sdlc.yaml declares: the slide 2 tile, the slide
   const html = read("presentation", "dist", "index.html");
   assert.equal((html.match(/<circle class="g-node" /g) || []).length, upstreams.size, "the cover glyph has a node for every upstream");
   assert.equal((html.match(/<circle class="g-node g-node-out" /g) || []).length, downstreams.size, "the cover glyph has a node for every downstream");
+  // every upstream has an edge into the hub and a dot flowing along it, and so does every downstream on its edge out
+  const glyph = html.match(/<svg class="glyph-svg"[\s\S]*?<\/svg>/)?.[0] ?? "";
+  const inGroup = (name, tag) => (glyph.match(new RegExp(`<g class="${name}">([\\s\\S]*?)</g>`))?.[1].match(new RegExp(`<${tag}\\b`, "g")) ?? []).length;
+  assert.equal(inGroup("g-edges", "path"), upstreams.size + downstreams.size, "the cover glyph draws an edge for every upstream and every downstream");
+  assert.equal(inGroup("g-dots", "circle"), upstreams.size + downstreams.size, "and a flowing dot on each edge");
 });
 
 test("script sources are files of this repository or public repositories, with no engine paths or retracted claims", () => {
   // The notes are shown to everyone, so a source may link only to a repository that is known to be public. The instance, the engine,
   // the pilot's upstream and the portfolio are. Any other repository of the account is not on this list until it is made public.
-  const PUBLIC_REPOS = new Set(["mfg_msft_ai_sdlc", "ai-sdlc-factory", "gh-admin-msft", "portfolio"]);
+  const PUBLIC_REPOS = new Set(["mfg_msft_ai_sdlc", "ai-sdlc-factory", "gh-admin-msft", "portfolio", "ai-cost-oracle"]);
   const scriptDir = path.join(ROOT, "presentation", "content", "script");
   let cited = 0;
   for (const file of fs.readdirSync(scriptDir).filter((f) => f.endsWith(".md"))) {
@@ -881,7 +886,7 @@ test("changePolicy explorer: each policy files the three findings under Recommen
   assert.deepEqual(pressed(), ["corrections-and-additions"]);
   assert.deepEqual(items("recommended"), ["Correction", "Addition"]); assert.deepEqual(items("human"), ["Judgement call"]); assert.deepEqual(items("pr"), ["Correction", "Addition"]);
   assert.equal(flag.hidden, true); assert.equal(human.classList.contains("is-omitted"), false);
-  assert.equal(box.querySelector("[data-uk-used]").textContent, "Active: gh-admin-msft, copilot-lab · declared (drift-off): github-intermediate, pipeline-showcase");
+  assert.equal(box.querySelector("[data-uk-used]").textContent, "Active: gh-admin-msft, copilot-lab, ai-cost-oracle · declared (drift-off): github-intermediate, pipeline-showcase");
   assert.ok(visibleWords(slide) <= 70, `${visibleWords(slide)} words`);
   box.querySelector('[data-policy="judgement-and-flag"]').click();
   assert.deepEqual(pressed(), ["judgement-and-flag"]);
@@ -907,7 +912,7 @@ test("cascade decision: edge chips walk the tree to their edge's mode, explain i
   const outcome = (name) => tree.querySelector(`[data-outcome="${name}"]`);
   const note = tree.querySelector("[data-dnote]"); const question = tree.querySelector("[data-dq]");
   assert.equal(note.hidden, true);
-  assert.equal(tree.querySelectorAll("[data-edge]").length, 5);
+  assert.equal(tree.querySelectorAll("[data-edge]").length, 6);
   chip("github-intermediate").click();
   assert.equal(outcome("mechanical").classList.contains("is-picked"), true); assert.equal(outcome("ai").classList.contains("is-dim"), true);
   assert.equal(chip("github-intermediate").getAttribute("aria-pressed"), "true"); assert.equal(chip("github-intermediate").classList.contains("is-picked"), true);
@@ -916,6 +921,10 @@ test("cascade decision: edge chips walk the tree to their edge's mode, explain i
   assert.ok(note.textContent.includes("npm run import:github-intermediate"));
   assert.equal(question.classList.contains("decision-result"), true);
   assert.deepEqual(tree.querySelectorAll("[data-dactions] button").map((b) => b.textContent), ["Start over"]);
+  chip("ai-cost-oracle").click();
+  assert.equal(outcome("mechanical").classList.contains("is-picked"), true); assert.equal(outcome("ai").classList.contains("is-dim"), true);
+  assert.equal(chip("ai-cost-oracle").getAttribute("aria-pressed"), "true"); assert.equal(chip("github-intermediate").getAttribute("aria-pressed"), "false");
+  assert.ok(note.textContent.includes("npm run import:ai-cost-oracle"), "the note names the importer of the cost oracle");
   chip("copilot-lab").click();
   assert.equal(outcome("ai").classList.contains("is-picked"), true); assert.equal(outcome("mechanical").classList.contains("is-dim"), true);
   assert.equal(chip("github-intermediate").getAttribute("aria-pressed"), "false"); assert.equal(chip("copilot-lab").getAttribute("aria-pressed"), "true");
@@ -934,7 +943,7 @@ test("cascade decision: edge chips walk the tree to their edge's mode, explain i
 });
 
 test("a11y: the new controls are disabled pictures in the speaker previews of slides 3, 6 and 8", () => {
-  const widgets = { 3: ["[data-hl]", 5], 6: ["[data-policy]", 3], 8: ["[data-edge]", 5] };
+  const widgets = { 3: ["[data-hl]", 5], 6: ["[data-policy]", 3], 8: ["[data-edge]", 6] };
   for (const [initialSlide, [selector, count]] of Object.entries(widgets)) {
     const h = mountDeck({ speaker: true, initialSlide: Number(initialSlide) });
     const wraps = h.doc.querySelectorAll("#speaker .sp-preview-wrap");

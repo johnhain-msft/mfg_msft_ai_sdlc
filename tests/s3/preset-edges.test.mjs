@@ -1,5 +1,5 @@
 // The six preset edges of sdlc.yaml, routed as the committed router hands them to the script (the entries of its matrix) against fixtures (SPEC-03 AC66, AC18, AC24, AC34):
-// gh-admin-msft and the repository itself (ai-sdlc) dispatch a mechanical workflow, the other three dispatch their AI workflow with previous_sha at the merge cursor, and every terminal comparison of
+// gh-admin-msft, the repository itself (ai-sdlc), github-intermediate and ai-cost-oracle dispatch a mechanical workflow, the other two dispatch their AI workflow with previous_sha at the merge cursor, and every terminal comparison of
 // AC18 ends in the noop that it names, for each edge, with nothing dispatched and nothing but the specified fields written.
 //
 // The router is the engine's, and it knows no kind of command: what each edge checks, which scope a drift of each check asks for, and which classifier judges a report is
@@ -23,6 +23,7 @@ const WORKFLOW_FILE = {
   "pipeline-showcase": "cascade-ai-pipeline-showcase.lock.yml",
   "github-intermediate": "cascade-mechanical-github-intermediate.lock.yml",
   "ai-sdlc": "cascade-mechanical-ai-sdlc.lock.yml",
+  "ai-cost-oracle": "cascade-mechanical-ai-cost-oracle.lock.yml",
 };
 const MAIN = sha("downstream-main");
 const headOf = (key) => sha(`head-of-${key}`);
@@ -47,8 +48,8 @@ function world(key, { stored, upstream = {}, downstream = {} } = {}) {
   });
 }
 
-test("AC66 the committed router has the five preset edges, and the workflow file of each dispatch exists on disk", () => {
-  assert.deepEqual(matrix.map((entry) => entry.upstreamKey), ["gh-admin-msft", "copilot-lab", "pipeline-showcase", "github-intermediate", "ai-sdlc"]);
+test("AC66 the committed router has the six preset edges, and the workflow file of each dispatch exists on disk", () => {
+  assert.deepEqual(matrix.map((entry) => entry.upstreamKey), ["gh-admin-msft", "copilot-lab", "pipeline-showcase", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
   assert.deepEqual(matrix.map((entry) => entry.upstreamKey), manifest.map((entry) => entry.upstreamKey));
   for (const [key, file] of Object.entries(WORKFLOW_FILE)) assert.equal(fs.existsSync(abs(".github", "workflows", file)), true, `${key}: ${file}`);
 });
@@ -199,8 +200,8 @@ for (const [key, cases] of Object.entries(PREFLIGHT)) {
   });
 }
 
-test("AC34 the edges that declare no preflight run nothing: the three mechanical edges", async (t) => {
-  for (const key of ["gh-admin-msft", "github-intermediate", "ai-sdlc"]) {
+test("AC34 the edges that declare no preflight run nothing: the four mechanical edges", async (t) => {
+  for (const key of ["gh-admin-msft", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]) {
     const entry = byKey[key];
     assert.deepEqual([declaredOf(entry).preflightCommands, declaredOf(entry).preflightChecks ?? []], [[], []], key);
     const w = world(key);

@@ -55,7 +55,7 @@ test("ae32bf1: drift-gh-admin-msft installs the dependencies of its target after
 });
 
 test("ae32bf1: the drift workflows of the projects that did not ask for the install keep their five pre-agent steps", () => {
-  for (const key of ["copilot-lab", "self-improving-agents"]) {
+  for (const key of ["copilot-lab", "self-improving-agents", "ai-cost-oracle"]) {
     for (const [label, workflow] of versions(`drift-${key}.md`)) {
       const { install, rest } = splitFactoryInstall(workflow.frontmatter["pre-agent-steps"]);
       assert.equal(install.length, 1, `${key} ${label}: the engine install comes first`);
@@ -82,12 +82,14 @@ test("61f0678: drift-gh-admin-msft lets its agent run the text tools of its vali
 // Dry runs 43497657653 (this branch) and 43499249738 (main) of drift-copilot-lab: the agent opened with `cd` into the artifact directory and into
 // its checkout, the allowlist refused the whole command, and the agent gave up the shell, wrote no audit report and failed the validator. `cd`
 // reaches nothing, so every drift workflow allows it, as the mechanical cascades do. Run 43716421196 of drift-copilot-lab (issue #14) did the same
-// over `sed` and `cut`, so the lab's audit has those two text tools as well.
+// over `sed` and `cut`, so the lab's audit has those two text tools as well. The cost oracle's agent has python3: it works a rate out by hand with it, and runs the suite of its target
+// (`python3 -m pytest`) when pytest is there. Its sandbox cannot install pytest, and the gate that follows the agent does (tests/s2/cost-oracle-gate.test.mjs).
 const DRIFT_BASE_BASH = ["cat", "cd", "curl", "date", "find", "git", "grep", "head", "ls", "node", "tail", "wc"];
-test("61f0678: the other drift workflows keep the allowlist that cd, git, node and their build commands give them, and the lab's audit adds sed and cut", () => {
+test("61f0678: the other drift workflows keep the allowlist that cd, git, node and their build commands give them, the lab's audit adds sed and cut and the cost oracle's adds python3", () => {
   for (const [key, bash] of [
     ["copilot-lab", [...DRIFT_BASE_BASH, "cut", "sed"].sort()],
     ["self-improving-agents", DRIFT_BASE_BASH],
+    ["ai-cost-oracle", [...DRIFT_BASE_BASH, "python3"].sort()],
   ]) {
     for (const [label, workflow] of versions(`drift-${key}.md`)) {
       assert.deepEqual(workflow.frontmatter.tools.bash, bash, `${key} ${label}`);
@@ -97,7 +99,7 @@ test("61f0678: the other drift workflows keep the allowlist that cd, git, node a
 });
 
 test("9a49f71: the mechanical cascades run the browser gate that ubuntu-latest can run, in the workflow, in its lock and in the router that dispatches them", () => {
-  for (const id of ["cascade-mechanical-ghec-admin", "cascade-mechanical-github-intermediate", "cascade-mechanical-ai-sdlc"]) {
+  for (const id of ["cascade-mechanical-ghec-admin", "cascade-mechanical-github-intermediate", "cascade-mechanical-ai-sdlc", "cascade-mechanical-ai-cost-oracle"]) {
     for (const [label, workflow] of versions(`${id}.md`)) {
       const posts = workflow.frontmatter["post-steps"];
       assert.deepEqual(posts.at(-1), { name: BROWSER_GATE, run: BROWSER_GATE, "working-directory": "portfolio" }, `${id} ${label}`);
@@ -109,7 +111,7 @@ test("9a49f71: the mechanical cascades run the browser gate that ubuntu-latest c
   }
   const router = YAML.parse(readText(abs(W, "cascade-router.yml")));
   const mechanical = router.jobs.route.strategy.matrix.include.filter((edge) => edge.mode === "mechanical");
-  assert.deepEqual(mechanical.map((edge) => edge.edgeId), ["ghec-admin", "github-intermediate", "ai-sdlc"]);
+  assert.deepEqual(mechanical.map((edge) => edge.edgeId), ["ghec-admin", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
   for (const edge of mechanical.filter((e) => e.downstreamRepo === "johnhain-msft/portfolio")) assert.equal(edge.verifyCommands.at(-1), BROWSER_GATE, edge.edgeId);
 });
 
@@ -134,7 +136,7 @@ const DRIFT_PROJECTS = presetManifest().projects.filter((project) => project.dri
 const tokenSteps = (id, job) => lockOf(id).jobs[job].steps.filter((step) => step.id === "safe-outputs-app-token");
 
 test("43926158616: the safe-outputs token of every drift and implementation workflow is minted for the target repository alone, so a target of another owner never makes it ask for the central repository", () => {
-  assert.deepEqual(DRIFT_PROJECTS.map((project) => project.projectKey), ["gh-admin-msft", "copilot-lab", "self-improving-agents"]);
+  assert.deepEqual(DRIFT_PROJECTS.map((project) => project.projectKey), ["gh-admin-msft", "copilot-lab", "self-improving-agents", "ai-cost-oracle"]);
   assert.ok(DRIFT_PROJECTS.some((project) => project.repo.startsWith("ms-mfg-community/")), "the preset has targets of another owner, the case that failed");
   for (const project of DRIFT_PROJECTS) {
     const name = project.repo.split("/")[1];
@@ -159,7 +161,7 @@ test("43926158616: the safe-outputs token of every drift and implementation work
 
 test("43926158616: the cascades, whose token has the orchestrator's owner, still name the central repository and the downstream one", () => {
   const names = [...rendered.files.keys()].filter((name) => /\/cascade-(?:ai|mechanical)-[^/]+\.md$/.test(name));
-  assert.equal(names.length, 5, "all five cascade workflows are covered");
+  assert.equal(names.length, 6, "all six cascade workflows are covered");
   for (const name of names) {
     const id = name.split("/").pop().replace(/\.md$/, "");
     const downstream = parseWorkflow(rendered.files.get(name)).frontmatter["safe-outputs"]["create-pull-request"]["target-repo"].split("/")[1];
@@ -193,7 +195,7 @@ const CONCLUSION_SCRIPTS = ["handle_agent_failure.cjs", "handle_detection_runs.c
 test("43926158616 (AC69): the central-repository writes of the conclusion job are given up by every drift and implementation workflow, those of a target with the central owner included, and escalate_failure is what still reports a failed run there", () => {
   const central = presetManifest().projects.find((project) => project.projectKey === "ai-sdlc").repo;
   const sameOwner = DRIFT_PROJECTS.filter((project) => project.repo.split("/")[0] === central.split("/")[0]);
-  assert.deepEqual(sameOwner.map((project) => project.projectKey), ["gh-admin-msft"], "one target has the central repository's owner: its token could have kept the central repository, and gives it up like the others");
+  assert.deepEqual(sameOwner.map((project) => project.projectKey), ["gh-admin-msft", "ai-cost-oracle"], "two targets have the central repository's owner: their tokens could have kept the central repository, and give it up like the others");
   for (const project of DRIFT_PROJECTS) {
     for (const id of [`drift-${project.projectKey}`, `implement-${project.projectKey}`]) {
       const lock = lockOf(id);
@@ -242,7 +244,7 @@ function cascadeShellCommands(id) {
 
 test("43933185358: every mechanical cascade lets its agent run command -v, in the workflow and in its lock, so that the agent can look for the importer before it runs it", () => {
   const ids = [...rendered.files.keys()].filter((name) => /\/cascade-mechanical-[^/]+\.md$/.test(name)).map((name) => name.split("/").pop().replace(/\.md$/, ""));
-  assert.deepEqual(ids.sort(), ["cascade-mechanical-ai-sdlc", "cascade-mechanical-ghec-admin", "cascade-mechanical-github-intermediate"]);
+  assert.deepEqual(ids.sort(), ["cascade-mechanical-ai-cost-oracle", "cascade-mechanical-ai-sdlc", "cascade-mechanical-ghec-admin", "cascade-mechanical-github-intermediate"]);
   for (const id of ids) {
     for (const [label, workflow] of versions(`${id}.md`)) assert.ok(workflow.frontmatter.tools.bash.includes("command"), `${id} ${label}`);
     assert.ok(cascadeShellCommands(id).includes("command"), `${id}: the lock lets the agent run command`);
@@ -254,7 +256,7 @@ test("43933185358: every mechanical cascade lets its agent run command -v, in th
 
 test("QA: every rendered and compiled drift or cascade disables automatic failure issues and carries the generated-bundle patch limit", () => {
   const names = [...rendered.files.keys()].filter((name) => /\/(?:drift-|cascade-(?:ai-|mechanical-)).*\.md$/.test(name));
-  assert.equal(names.length, 8, "all three drift and five cascade workflows are covered");
+  assert.equal(names.length, 10, "all four drift and six cascade workflows are covered");
   for (const name of names) {
     const id = name.split("/").pop().replace(/\.md$/, "");
     for (const [label, workflow] of versions(`${id}.md`)) {

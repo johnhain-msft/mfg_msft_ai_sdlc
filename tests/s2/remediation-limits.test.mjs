@@ -3,6 +3,7 @@
 // field. For the lab audit: registry edits only for safe updates (patch or minor SDK bumps, fixed redirected URLs, added in-scope MCP servers),
 // with majors and model-catalogue churn recorded in the report only, and only mechanical edits to lab files, never rewriting prose. For the
 // self-improving-agents workflow: mechanical fixes only, with non-mechanical concerns flagged and duplicated-responsibility pairs named but not merged.
+// For the cost oracle: the base rates of the price table only, no model removed, no version raised, and what the pull request policy refuses left to a human.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { engineFile } from "../helpers/instance.mjs";
@@ -23,6 +24,7 @@ function sentences(text) {
 
 const lab = () => sentences(readText(abs("instructions", "copilot-lab.md")));
 const improving = () => sentences(readText(abs("instructions", "self-improving-agents.md")));
+const oracle = () => sentences(readText(abs("instructions", "ai-cost-oracle.md")));
 
 test("AC17: copilot-lab.md bounds registry edits to safe updates, as a sentence of its own", () => {
   assert.ok(lab().includes("Registry edits are for safe updates only: patch or minor SDK bumps, fixed redirected URLs and added in-scope MCP servers."));
@@ -46,17 +48,36 @@ test("AC17: self-improving-agents.md allows mechanical fixes only, flags non-mec
   assert.ok(all.includes("Never edit the lab's `.github/workflows/self-improving-agents.md` or its compiled `.lock.yml`."));
 });
 
-test("AC17: the bounds reach the rendered prompts of the two lab workflows, and the draft and reviewers fields carry the rest of the policy", () => {
+test("AC17: ai-cost-oracle.md bounds the price table to the base rates that the sources publish, keeps every model and every version, and leaves what the pull request policy refuses to a human, as sentences of their own", () => {
+  const all = oracle();
+  assert.ok(all.includes("Change the base input and output rate of the entry only."));
+  assert.ok(all.includes("Never remove a model: older transcripts and session stores still name retired ones."));
+  assert.ok(all.includes("Never raise a version yourself: a release is for a human to decide."));
+  assert.ok(all.some((sentence) => /^The pull request policy of this workflow refuses a patch that touches a protected file\.$/.test(sentence)), "the policy that bounds the edits");
+  assert.ok(all.includes("Do not edit them."), "and the files that it names are left alone");
+});
+
+test("AC17: ai-cost-oracle.md allows only mechanical edits to the documentation, never rewriting prose, and never a test weakened to make a run pass, as sentences of their own", () => {
+  const all = oracle();
+  assert.ok(all.includes("Edit mechanically and never rewrite prose."));
+  assert.ok(all.includes("Work each expected value out by hand from the published rate (tokens times the rate per million), never by copying what the code under test returns."));
+  assert.ok(all.some((sentence) => /^Do not edit the modules that this document leaves alone, `install\.sh` or `assets\/`, and never weaken, skip or delete a test to make a run pass\.$/.test(sentence)));
+});
+
+test("AC17: the bounds reach the rendered prompts of the two lab workflows and of the cost oracle, and the draft and reviewers fields carry the rest of the policy", () => {
   assert.ok(driftWorkflow("copilot-lab").body.includes("Registry edits are for safe updates only"));
   assert.ok(driftWorkflow("self-improving-agents").body.includes("Mechanical, low-risk fixes only"));
+  assert.ok(driftWorkflow("ai-cost-oracle").body.includes("Never remove a model: older transcripts and session stores still name retired ones."));
   assert.equal(driftWorkflow("self-improving-agents").frontmatter["safe-outputs"]["create-pull-request"].draft, true);
   assert.deepEqual(driftWorkflow("copilot-lab").frontmatter["safe-outputs"]["create-pull-request"].reviewers, []);
+  assert.equal(driftWorkflow("ai-cost-oracle").frontmatter["safe-outputs"]["create-pull-request"].draft, false);
+  assert.deepEqual(driftWorkflow("ai-cost-oracle").frontmatter["safe-outputs"]["create-pull-request"].reviewers, ["johnhain-msft"]);
 });
 
 test("AC17: every preset driftAudit block has exactly the keys of AC1 (and the optional agentSandbox and stagedScripts of the projects that ask for them) and no remediationPolicy key", () => {
   for (const project of presetManifest().projects) {
     assert.deepEqual(Object.keys(project.driftAudit).filter((key) => !OPTIONAL_KEYS.includes(key)).sort(), AUDIT_KEYS, project.projectKey);
-    assert.equal("agentSandbox" in project.driftAudit, ["gh-admin-msft", "copilot-lab"].includes(project.projectKey), project.projectKey);
+    assert.equal("agentSandbox" in project.driftAudit, ["gh-admin-msft", "copilot-lab", "ai-cost-oracle"].includes(project.projectKey), project.projectKey);
     assert.equal("stagedScripts" in project.driftAudit, ["copilot-lab", "self-improving-agents"].includes(project.projectKey), `${project.projectKey}: the two projects that run the lab validator stage it`);
     assert.equal("remediationPolicy" in project.driftAudit, false, project.projectKey);
     assert.equal("remediationPolicy" in project, false, project.projectKey);
