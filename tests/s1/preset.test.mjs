@@ -45,7 +45,7 @@ test("AC5: git ls-files lists sdlc.yaml", () => {
   assert.deepEqual(trackedFiles("sdlc.yaml"), ["sdlc.yaml"]);
 });
 
-test("AC5: seven project entries with the named keys and repositories", () => {
+test("AC5: eight project entries with the named keys and repositories", () => {
   assert.deepEqual(
     manifest.projects.map((project) => [project.projectKey, project.repo]),
     [
@@ -56,30 +56,33 @@ test("AC5: seven project entries with the named keys and repositories", () => {
       ["github-intermediate", "johnhain-msft/gh-github-intermediate"],
       ["portfolio", "johnhain-msft/portfolio"],
       ["ai-sdlc", "johnhain-msft/mfg_msft_ai_sdlc"],
+      ["ai-cost-oracle", "johnhain-msft/ai-cost-oracle"],
     ],
   );
 });
 
-test("AC5: driftAudit.enabled is true for exactly gh-admin-msft, copilot-lab and self-improving-agents", () => {
+test("AC5: driftAudit.enabled is true for exactly gh-admin-msft, copilot-lab, self-improving-agents and ai-cost-oracle", () => {
   const enabled = manifest.projects.filter((project) => project.driftAudit.enabled).map((project) => project.projectKey);
-  assert.deepEqual(enabled, ["gh-admin-msft", "copilot-lab", "self-improving-agents"]);
+  assert.deepEqual(enabled, ["gh-admin-msft", "copilot-lab", "self-improving-agents", "ai-cost-oracle"]);
 });
 
 // Two live runs of drift-gh-admin-msft failed until these were set by hand in the generated workflow (ae32bf1: the dependencies of the target were missing from
 // the sandbox; 61f0678: the allowlist refused the text tools of the validators). They are data of the manifest, so that no reconcile can take them out again.
 const GH_ADMIN_MSFT_BASH_COMMANDS = ["awk", "cd", "cut", "diff", "echo", "jq", "mkdir", "npm", "python3", "rg", "sed", "sort", "tr", "uniq", "xargs"];
 
-test("AC5: the gh-admin-msft agent has its dependencies installed before it starts and the text tools of its validators, the lab's audit agent has sed and cut, and no other project asks for either", () => {
+test("AC5: the gh-admin-msft agent has its dependencies installed before it starts and the text tools of its validators, the lab's audit agent has sed and cut, the cost oracle's agent has python3 for its pytest suite, and no other project asks for any of them", () => {
   assert.deepEqual(projectOf(manifest, "gh-admin-msft").driftAudit.agentSandbox, { installDependencies: true, bashCommands: GH_ADMIN_MSFT_BASH_COMMANDS });
   // run 43716421196 (issue #14): the allowlist refused the agent's sed and cut reads, and it gave up writing its audit report
   assert.deepEqual(projectOf(manifest, "copilot-lab").driftAudit.agentSandbox, { bashCommands: ["cut", "sed"] });
-  for (const project of manifest.projects.filter((candidate) => !["gh-admin-msft", "copilot-lab"].includes(candidate.projectKey))) {
+  // the gate of the cost oracle runs `python3 -m pytest tests/ -v` once it has installed pytest (the sandbox of the agent cannot), and the instructions tell its agent to run it before it finishes when pytest is there
+  assert.deepEqual(projectOf(manifest, "ai-cost-oracle").driftAudit.agentSandbox, { bashCommands: ["python3"] });
+  for (const project of manifest.projects.filter((candidate) => !["gh-admin-msft", "copilot-lab", "ai-cost-oracle"].includes(candidate.projectKey))) {
     assert.equal(project.driftAudit.agentSandbox, undefined, `${project.projectKey} asks for nothing extra`);
   }
 });
 
 test("AC5: each drift-enabled project has an https watchUrl, runnable verifyCommands and instructions", () => {
-  for (const key of ["gh-admin-msft", "copilot-lab", "self-improving-agents"]) {
+  for (const key of ["gh-admin-msft", "copilot-lab", "self-improving-agents", "ai-cost-oracle"]) {
     const audit = projectOf(manifest, key).driftAudit;
     assert.ok(audit.knowledgeSources.watchUrls.length >= 1, `${key} watchUrls`);
     for (const entry of audit.knowledgeSources.watchUrls) assert.equal(new URL(entry.url).protocol, "https:", `${key} ${entry.url}`);
@@ -96,14 +99,15 @@ test("AC5: reviewers are non-empty for gh-admin-msft and every project defaults 
   }
 });
 
-test("AC6: five edges, with the named modes, slugs, state variables and files", () => {
+test("AC6: six edges, with the named modes, slugs, state variables and files", () => {
   const edges = manifest.dependencyEdges;
-  assert.deepEqual(edges.map((edge) => edge.edgeId), ["ghec-admin", "copilot-lab", "pipeline-showcase", "github-intermediate", "ai-sdlc"]);
+  assert.deepEqual(edges.map((edge) => edge.edgeId), ["ghec-admin", "copilot-lab", "pipeline-showcase", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
   for (const edge of edges) assert.equal(edge.downstreamRepo, "johnhain-msft/portfolio");
   for (const [edgeId, repo, key, slug] of [
     ["ghec-admin", "johnhain-msft/gh-admin-msft", "gh-admin-msft", "GH_ADMIN_MSFT"],
     ["github-intermediate", "johnhain-msft/gh-github-intermediate", "github-intermediate", "GITHUB_INTERMEDIATE"],
     ["ai-sdlc", "johnhain-msft/mfg_msft_ai_sdlc", "ai-sdlc", "AI_SDLC"],
+    ["ai-cost-oracle", "johnhain-msft/ai-cost-oracle", "ai-cost-oracle", "AI_COST_ORACLE"],
   ]) {
     const edge = edgeOf(manifest, edgeId);
     assert.equal(edge.mode, "mechanical", edgeId);
@@ -116,6 +120,7 @@ test("AC6: five edges, with the named modes, slugs, state variables and files", 
   assert.deepEqual(edgeOf(manifest, "ghec-admin").allowedFiles, ["public/ghec-admin/**"]);
   assert.deepEqual(edgeOf(manifest, "github-intermediate").allowedFiles, ["public/github-intermediate/**"]);
   assert.deepEqual(edgeOf(manifest, "ai-sdlc").allowedFiles, ["public/ai-sdlc/**"]);
+  assert.deepEqual(edgeOf(manifest, "ai-cost-oracle").allowedFiles, ["public/ai-cost-oracle/**"]);
   for (const [edgeId, slug] of [["copilot-lab", "COPILOT_LAB"], ["pipeline-showcase", "PIPELINE_SHOWCASE"]]) {
     const edge = edgeOf(manifest, edgeId);
     assert.equal(edge.mode, "ai-adaptation", edgeId);
@@ -140,13 +145,29 @@ test("AC6: the ai-sdlc edge is the self-cascade: this repository is its upstream
   assert.deepEqual(edge.buildCommands, ["npm run build", "STUDIO_ORIGIN=https://studio.example.com npm run build:catalog"]);
 });
 
+test("AC6: the ai-cost-oracle edge starts at the head of its upstream that the onboarding recorded, and its upstream is a drift-audited project of the fleet", () => {
+  const edge = edgeOf(manifest, "ai-cost-oracle");
+  const project = projectOf(manifest, "ai-cost-oracle");
+  assert.equal(project.repo, edge.upstreamRepo);
+  assert.equal(project.defaultBranch, edge.upstreamDefaultBranch);
+  assert.equal(project.driftAudit.enabled, true, "unlike ai-sdlc, its upstream has a drift audit of its own");
+  assert.equal(edge.initialBaselineSha, "141b839b017b2105273e7102b9f62b0b769bd2b6");
+  assert.equal(edge.schedule, "17 */6 * * *");
+  assert.equal(edge.onCommitOnlyAdvance, "noop");
+  assert.deepEqual(edge.reviewers, ["johnhain-msft"]);
+  assert.deepEqual(edge.installDirectories, [".", "apps/lab-studio"]);
+  assert.deepEqual([edge.preflightCommands, edge.acceptCommands, edge.protectedFilesExclude, edge.immutableGates], [[], [], [], { zeroDiffPaths: [] }]);
+  assert.equal(edge.adaptationInstructions, "");
+  assert.deepEqual(edge.buildCommands, ["npm run build", "STUDIO_ORIGIN=https://studio.example.com npm run build:catalog"]);
+});
+
 test("every schedule of the preset that GitHub runs (each edge and each enabled drift audit) starts at a minute other than the top of the hour", () => {
   // GitHub delays scheduled runs under load, most at the start of every hour, and may drop them; its documentation advises another minute.
   const schedules = [
     ...manifest.dependencyEdges.filter((edge) => edge.schedule !== null).map((edge) => [`edge ${edge.edgeId}`, edge.schedule]),
     ...manifest.projects.filter((project) => project.driftAudit.enabled).map((project) => [`drift ${project.projectKey}`, project.driftAudit.schedule]),
   ];
-  assert.ok(schedules.length >= 8, "five edges and three drift audits");
+  assert.ok(schedules.length >= 10, "six edges and four drift audits");
   for (const [owner, cron] of schedules) {
     const minute = cron.split(" ")[0];
     assert.match(minute, /^\d+$/, `${owner}: '${cron}' names one minute`);
@@ -216,6 +237,14 @@ test("AC7: the ai-sdlc edge imports through <checkout> and records its provenanc
   assert.deepEqual(edge.verifyCommands, gatesOf(edge), "the gates of the portfolio, in order, and nothing after them");
 });
 
+test("AC7: the ai-cost-oracle edge imports through <checkout> and records its provenance in public/ai-cost-oracle/source.json", () => {
+  const edge = edgeOf(manifest, "ai-cost-oracle");
+  assert.deepEqual(edge.importCommands, ["npm run import:ai-cost-oracle -- <checkout>"]);
+  assert.equal(edge.provenanceFile, "public/ai-cost-oracle/source.json");
+  assert.equal(edge.provenanceJsonPointer, "/commit");
+  assert.deepEqual(edge.verifyCommands, gatesOf(edge), "the gates of the portfolio, in order, and nothing after them");
+});
+
 test("AC7: every portfolio edge's verifyCommands list the five portfolio gates in order", () => {
   for (const edge of manifest.dependencyEdges.filter((e) => e.downstreamRepo === "johnhain-msft/portfolio")) {
     assert.notEqual(indexOfSequence(edge.verifyCommands, gatesOf(edge)), null, `${edge.edgeId} lists the five gates in order`);
@@ -223,7 +252,7 @@ test("AC7: every portfolio edge's verifyCommands list the five portfolio gates i
 });
 
 test("AC7: every portfolio cascade edge runs the narrowed browser gate that ubuntu-latest can run, and no edge runs the full suite", () => {
-  assert.deepEqual(manifest.dependencyEdges.filter((edge) => edge.mode === "mechanical").map((edge) => edge.edgeId), ["ghec-admin", "github-intermediate", "ai-sdlc"]);
+  assert.deepEqual(manifest.dependencyEdges.filter((edge) => edge.mode === "mechanical").map((edge) => edge.edgeId), ["ghec-admin", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
   for (const edge of manifest.dependencyEdges.filter((e) => e.downstreamRepo === "johnhain-msft/portfolio")) {
     assert.equal(edge.verifyCommands.includes(NARROWED_BROWSER_GATE), true, `${edge.edgeId}: the narrowed gate`);
     assert.equal(edge.verifyCommands.includes("npm run test:browser"), false, `${edge.edgeId}: the full suite`);

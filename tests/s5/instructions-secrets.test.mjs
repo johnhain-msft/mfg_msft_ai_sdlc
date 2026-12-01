@@ -16,13 +16,13 @@ const { assertNoCredentials } = await importEngine("bin/lib/instructions-file.mj
 test("AC50: the instructions that this repository commits are not refused", () => {
   const directory = path.join(INSTANCE_ROOT, "instructions");
   const files = fs.readdirSync(directory).filter((name) => name.endsWith(".md"));
-  assert.deepEqual(files, ["copilot-lab.md", "gh-admin-msft.md", "self-improving-agents.md"]);
+  assert.deepEqual(files, ["ai-cost-oracle.md", "copilot-lab.md", "gh-admin-msft.md", "self-improving-agents.md"]);
   for (const name of files) assert.doesNotThrow(() => assertNoCredentials(fs.readFileSync(path.join(directory, name), "utf8"), name), name);
 });
 
 test("AC50: every instructionsFile that the manifest names is one of those files, and no file of instructions/ is left that no project names", () => {
   const named = presetManifest().projects.map((project) => project.driftAudit.instructionsFile).filter((file) => file !== null && file !== undefined).sort();
-  assert.deepEqual(named, ["instructions/copilot-lab.md", "instructions/gh-admin-msft.md", "instructions/self-improving-agents.md"]);
+  assert.deepEqual(named, ["instructions/ai-cost-oracle.md", "instructions/copilot-lab.md", "instructions/gh-admin-msft.md", "instructions/self-improving-agents.md"]);
   const present = fs.readdirSync(path.join(INSTANCE_ROOT, "instructions")).map((name) => `instructions/${name}`).sort();
   assert.deepEqual(present, named);
 });
