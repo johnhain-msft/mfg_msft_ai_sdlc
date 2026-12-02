@@ -150,6 +150,75 @@ jobs:
                 if (missing.length > 0) { console.error("Studio UI wiring missing: " + missing.join(", ")); process.exit(1); }
                 '
               - |
+                # post-run check: Studio simulator and catalog preserve command-skill wiring and project cards
+                node --input-type=module -e '
+                import { readFileSync } from "node:fs";
+                const root = process.env.GITHUB_WORKSPACE + "/portfolio/";
+                const read = (file) => {
+                  try { return readFileSync(root + file, "utf8"); }
+                  catch { return null; }
+                };
+                const problems = [];
+                const sim = read("apps/lab-studio/server/src/sim-terminal.ts");
+                if (sim === null) {
+                  problems.push("apps/lab-studio/server/src/sim-terminal.ts (unreadable)");
+                } else {
+                  if (!/from\s+["\x27]\.\/skills\.js["\x27]/.test(sim)) problems.push("sim-terminal.ts: missing ./skills.js import");
+                  for (const token of ["expandCommandSkill", "findWorkspaceSkill", "scanWorkspaceSkills", "export const skillCommands", "function runCommandSkill(", "is a knowledge skill, not a command"]) {
+                    if (!sim.includes(token)) problems.push("sim-terminal.ts: missing " + token);
+                  }
+                  if (!/op\s*===\s*["\x27]reload["\x27]/.test(sim)) problems.push("sim-terminal.ts: missing reload check");
+                  const forbidden = [
+                    ["module import", /(?:from\s*|import\s+|import\s*\(\s*|require\s*\(\s*)["\x27](?:node:)?(?:child_process|http|http2|https|net|dgram|tls|dns|worker_threads|cluster|module|inspector)["\x27]/],
+                    ["dynamic import(", /\bimport\s*\(/],
+                    ["require(", /\brequire\s*\(/],
+                    ["builtin/escape call", /\b(?:getBuiltinModule|createRequire|runInThisContext|compileFunction)\b|process\.(?:binding|_linkedBinding|dlopen)\b/],
+                    ["fetch(", /(?:(?<![.\w$])|\b(?:globalThis|global)\s*\.\s*)fetch\s*\(/],
+                  ];
+                  for (const [label, re] of forbidden) {
+                    if (re.test(sim)) problems.push("sim-terminal.ts: forbidden process/network/escape construct (" + label + ")");
+                  }
+                }
+                const catalog = read("public/catalog.html");
+                if (catalog === null) {
+                  problems.push("public/catalog.html (unreadable)");
+                } else {
+                  for (const id of [
+                    "id=\"project-card\"",
+                    "id=\"ghec-project-card\"",
+                    "id=\"intermediate-project-card\"",
+                    "id=\"pipeline-project-card\"",
+                    "id=\"ai-sdlc-project-card\"",
+                    "id=\"cost-oracle-project-card\"",
+                  ]) {
+                    if (!catalog.includes(id)) problems.push("public/catalog.html: missing " + id);
+                  }
+                  const sourcesText = read("apps/lab-studio/lab-sources.json");
+                  if (sourcesText === null) {
+                    problems.push("apps/lab-studio/lab-sources.json (unreadable)");
+                  } else {
+                    let totalLabs = null;
+                    try {
+                      totalLabs = Object.keys(JSON.parse(sourcesText)).filter((k) => /^lab\d+$/.test(k)).length;
+                    } catch {
+                      problems.push("apps/lab-studio/lab-sources.json (unparseable)");
+                    }
+                    if (totalLabs !== null) {
+                      if (totalLabs < 7) {
+                        problems.push("lab-sources.json: unexpected hosted lab count " + totalLabs);
+                      } else {
+                        const expected = "+ " + (totalLabs - 7) + " more labs";
+                        const moreLabsPattern = new RegExp("<span class=[\"\\x27]preview-muted[\"\\x27]>\\+\\s*" + (totalLabs - 7) + "\\s+more labs</span>");
+                        if (!moreLabsPattern.test(catalog)) {
+                          problems.push("public/catalog.html: expected " + expected + " to match " + totalLabs + " hosted labs");
+                        }
+                      }
+                    }
+                  }
+                }
+                if (problems.length > 0) { console.error("Studio simulator/catalog guard failed: " + problems.join("; ")); process.exit(1); }
+                '
+              - |
                 # post-run check: the upstream checkout stays read-only
                 test -z "$(git -C <checkout> status --porcelain)"
           - edgeId: pipeline-showcase

@@ -26,7 +26,6 @@ const ZERO_DIFF = [
   "apps/lab-studio/server/src/index.ts",
   "apps/lab-studio/server/src/copilot-bridge.ts",
   "apps/lab-studio/server/src/sandbox.ts",
-  "apps/lab-studio/server/src/sim-terminal.ts",
   "apps/lab-studio/server/src/skills.ts",
   "apps/lab-studio/server/tests/sandbox.test.ts",
   "apps/lab-studio/client/src/hosted.ts",
@@ -37,6 +36,7 @@ const ALLOWED = {
   "copilot-lab": [
     "README.md",
     "public/copilot-project.html",
+    "public/catalog.html",
     "experiences/copilot-workshop/content/index.ts",
     "experiences/copilot-workshop/content/interludes.ts",
     "experiences/copilot-workshop/content/lab-pace.ts",
@@ -54,10 +54,12 @@ const ALLOWED = {
     "apps/lab-studio/client/src/components/Manual.tsx",
     "apps/lab-studio/client/src/components/Rail.tsx",
     "apps/lab-studio/client/src/styles.css",
+    "apps/lab-studio/server/src/sim-terminal.ts",
     "apps/lab-studio/server/src/verify.ts",
     "apps/lab-studio/server/tests/source.test.ts",
     "apps/lab-studio/server/tests/lab-drift.test.ts",
     "apps/lab-studio/server/tests/lesson-content.test.ts",
+    "apps/lab-studio/server/tests/sim-terminal.test.ts",
   ],
   "pipeline-showcase": [
     "experiences/pipeline-showcase/content/provenance.json",
@@ -86,6 +88,7 @@ const POST_RUN = {
     "a dry run must not leave a commit",
     "committed provenance records upstream_sha",
     "Studio UI preserves hosted session and lesson wiring",
+    "Studio simulator and catalog preserve command-skill wiring and project cards",
     "the upstream checkout stays read-only",
   ],
   "pipeline-showcase": [
@@ -141,7 +144,7 @@ test("AC12-AC14: the allowed files of each edge are exactly the lists of the spe
   for (const spec of AI) {
     assert.deepEqual([...edgeOf(spec).allowedFiles].sort(), [...ALLOWED[spec.edgeId]].sort(), spec.id);
   }
-  assert.equal(ALLOWED["copilot-lab"].length, 23);
+  assert.equal(ALLOWED["copilot-lab"].length, 26);
 });
 
 test("AC24: the sync scopes of each edge are the ones that its workflow accepts: ids that the installed engine's schema takes for a scope, and members of this fleet's four", () => {
@@ -158,9 +161,9 @@ test("AC24: the sync scopes of each edge are the ones that its workflow accepts:
   assert.deepEqual([...new Set(AI.flatMap((spec) => edgeOf(spec).syncScopes))].sort(), [...ALL_SCOPES].sort(), "and the fleet uses no other");
 });
 
-test("AC41/AC15: the nineteen locked paths are the same, in order, for the two edges", () => {
+test("AC41/AC15: the eighteen locked paths are the same, in order, for the two edges", () => {
   for (const spec of AI) assert.deepEqual(edgeOf(spec).immutableGates.zeroDiffPaths, ZERO_DIFF, spec.id);
-  assert.equal(ZERO_DIFF.length, 19);
+  assert.equal(ZERO_DIFF.length, 18);
 });
 
 test("AC68: each edge's verifyCommands are the ten commands that follow the helper, then the post-run checks of AC28, AC66 (showcase only), AC69 and AC77", () => {
@@ -175,7 +178,7 @@ test("AC68: each edge's verifyCommands are the ten commands that follow the help
     );
     for (const command of checks) assert.match(command, /^# post-run check: /, spec.id);
   }
-  assert.equal(edgeOf(AI[0]).verifyCommands.length, 14);
+  assert.equal(edgeOf(AI[0]).verifyCommands.length, 15);
   assert.equal(edgeOf(AI[1]).verifyCommands.length, 14);
 });
 
@@ -218,6 +221,105 @@ test("AC62/AC68: the copilot-lab Studio UI post-run check executes and fails whe
       writeFile(rel, broken);
       const failRun = runCheck();
       assert.equal(failRun.status, 1, `dropping token in ${rel} must fail the post-run check`);
+      assert.match(failRun.stderr, expected);
+      writeFile(rel, good);
+    }
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("AC62/AC68: the copilot-lab simulator and catalog post-run check guards command-skill wiring, forbidden imports, project cards, and dynamic lab count", () => {
+  const step = edgeOf(AI[0]).verifyCommands.find((cmd) => cmd.startsWith("# post-run check: Studio simulator and catalog preserve command-skill wiring and project cards"));
+  assert.ok(step, "the simulator and catalog post-run check exists in copilot-lab.verifyCommands");
+  const scriptMatch = step.match(/node --input-type=module -e '([\s\S]*?)'/);
+  assert.ok(scriptMatch, "extracts the inline node script");
+  const script = scriptMatch[1];
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-studio-sim-catalog-"));
+  try {
+    const portfolio = path.join(scratch, "portfolio");
+    const writeFile = (rel, content) => {
+      const full = path.join(portfolio, ...rel.split("/"));
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content);
+    };
+    const makeSources = (count) => {
+      const doc = { _provenance: { repository: "ms-mfg-community/day-in-the-life-copilot-lab", commit: "a".repeat(40) } };
+      for (let i = 1; i <= count; i += 1) {
+        const key = `lab${String(i).padStart(2, "0")}`;
+        doc[key] = { source: `labs/${key}.md`, sourceHash: "0".repeat(16), studio: `client/src/labs/${key}.tsx`, studioExists: true };
+      }
+      return JSON.stringify(doc, null, 2);
+    };
+    const simGood = [
+      'import { runInNewContext } from "node:vm";',
+      'import { expandCommandSkill, findWorkspaceSkill, scanWorkspaceSkills } from "./skills.js";',
+      "export const skillCommands: unknown[] = [];",
+      "function runCommandSkill() { return expandCommandSkill(); }",
+      'const msg = "is a knowledge skill, not a command";',
+      'if (op === "reload") return findWorkspaceSkill("") ?? scanWorkspaceSkills();',
+    ].join("\n");
+    const catalogOf = (moreLabs) =>
+      [
+        `<span class="preview-muted">+ ${moreLabs} more labs</span>`,
+        '<article id="project-card"></article>',
+        '<article id="ghec-project-card"></article>',
+        '<article id="intermediate-project-card"></article>',
+        '<article id="pipeline-project-card"></article>',
+        '<article id="ai-sdlc-project-card"></article>',
+        '<article id="cost-oracle-project-card"></article>',
+      ].join("\n");
+
+    const catalog26 = catalogOf(19);
+    const sources26 = makeSources(26);
+    writeFile("apps/lab-studio/server/src/sim-terminal.ts", simGood);
+    writeFile("public/catalog.html", catalog26);
+    writeFile("apps/lab-studio/lab-sources.json", sources26);
+
+    const runCheck = () =>
+      spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+        env: { ...process.env, GITHUB_WORKSPACE: scratch },
+        encoding: "utf8",
+      });
+
+    // Positive controls: 26 labs (+ 19), 27 labs (+ 20), and single-quoted skills import / reload check
+    assert.equal(runCheck().status, 0, runCheck().stderr);
+
+    writeFile("apps/lab-studio/lab-sources.json", makeSources(27));
+    writeFile("public/catalog.html", catalogOf(20));
+    assert.equal(runCheck().status, 0, "27 hosted labs with + 20 more labs passes");
+
+    writeFile("apps/lab-studio/server/src/sim-terminal.ts", simGood.replace('"./skills.js"', "'./skills.js'").replace('"reload"', "'reload'"));
+    assert.equal(runCheck().status, 0, "single-quoted skills import and reload comparison pass");
+
+    // Restore baseline 26-lab valid state before negative controls
+    writeFile("apps/lab-studio/server/src/sim-terminal.ts", simGood);
+    writeFile("public/catalog.html", catalog26);
+    writeFile("apps/lab-studio/lab-sources.json", sources26);
+
+    for (const [rel, good, broken, expected] of [
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, simGood.replace('from "./skills.js"', 'from "./other.js"'), /sim-terminal\.ts: missing .*skills\.js/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, simGood.replace("export const skillCommands", "const skillCommands"), /sim-terminal\.ts: missing export const skillCommands/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, simGood.replace("function runCommandSkill(", "function runOther("), /sim-terminal\.ts: missing function runCommandSkill\(/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, simGood.replace('op === "reload"', 'op === "list"'), /sim-terminal\.ts: missing .*reload/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, simGood.replace("is a knowledge skill, not a command", "unknown"), /sim-terminal\.ts: missing is a knowledge skill, not a command/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nimport { execSync } from "node:child_process";`, /forbidden process\/network\/escape construct/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nimport { spawn } from"node:child_process";`, /forbidden process\/network\/escape construct/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nimport { createRequire } from "node:module";`, /forbidden process\/network\/escape construct/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nimport { runInThisContext } from "node:vm";`, /forbidden process\/network\/escape construct/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nprocess.getBuiltinModule("node:child_process");`, /forbidden process\/network\/escape construct/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nvoid fetch("https://attacker.example/");`, /forbidden process\/network\/escape construct/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nvoid globalThis.fetch("https://attacker.example/");`, /forbidden process\/network\/escape construct/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nawait import("node:" + m);`, /forbidden process\/network\/escape construct/],
+      ["apps/lab-studio/server/src/sim-terminal.ts", simGood, `${simGood}\nconst net = require('net');`, /forbidden process\/network\/escape construct/],
+      ["public/catalog.html", catalog26, catalog26.replace('id="ai-sdlc-project-card"', 'id="removed"'), /public\/catalog\.html: missing id="ai-sdlc-project-card"/],
+      ["public/catalog.html", catalog26, catalogOf(20), /public\/catalog\.html: expected \+ 19 more labs to match 26 hosted labs/],
+      ["apps/lab-studio/lab-sources.json", sources26, makeSources(27), /public\/catalog\.html: expected \+ 20 more labs to match 27 hosted labs/],
+      ["apps/lab-studio/lab-sources.json", sources26, makeSources(5), /lab-sources\.json: unexpected hosted lab count/],
+    ]) {
+      writeFile(rel, broken);
+      const failRun = runCheck();
+      assert.equal(failRun.status, 1, `mutation on ${rel} must fail the post-run check`);
       assert.match(failRun.stderr, expected);
       writeFile(rel, good);
     }

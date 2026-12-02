@@ -12,6 +12,7 @@ const preset = presetManifest();
 const COPILOT_LAB = [
   "README.md",
   "public/copilot-project.html",
+  "public/catalog.html",
   "experiences/copilot-workshop/content/index.ts",
   "experiences/copilot-workshop/content/interludes.ts",
   "experiences/copilot-workshop/content/lab-pace.ts",
@@ -29,10 +30,12 @@ const COPILOT_LAB = [
   "apps/lab-studio/client/src/components/Manual.tsx",
   "apps/lab-studio/client/src/components/Rail.tsx",
   "apps/lab-studio/client/src/styles.css",
+  "apps/lab-studio/server/src/sim-terminal.ts",
   "apps/lab-studio/server/src/verify.ts",
   "apps/lab-studio/server/tests/source.test.ts",
   "apps/lab-studio/server/tests/lab-drift.test.ts",
   "apps/lab-studio/server/tests/lesson-content.test.ts",
+  "apps/lab-studio/server/tests/sim-terminal.test.ts",
 ];
 const SHOWCASE = [
   "experiences/pipeline-showcase/content/provenance.json",
@@ -59,7 +62,6 @@ const ZERO_DIFF = [
   "apps/lab-studio/server/src/index.ts",
   "apps/lab-studio/server/src/copilot-bridge.ts",
   "apps/lab-studio/server/src/sandbox.ts",
-  "apps/lab-studio/server/src/sim-terminal.ts",
   "apps/lab-studio/server/src/skills.ts",
   "apps/lab-studio/server/tests/sandbox.test.ts",
   "apps/lab-studio/client/src/hosted.ts",
@@ -74,16 +76,16 @@ function includes(pattern, locked) {
 }
 const overlaps = (a, b) => includes(a, b) || includes(b, a);
 
-test("AC46: the 23 entries of cascade-ai-copilot-lab allowed-files equal the list, in order", () => {
-  assert.equal(COPILOT_LAB.length, 23);
+test("AC46: the 26 entries of cascade-ai-copilot-lab allowed-files equal the list, in order", () => {
+  assert.equal(COPILOT_LAB.length, 26);
   assert.deepEqual(edgeOf(preset, "copilot-lab").allowedFiles, COPILOT_LAB);
   const handler = readWorkflow("cascade-ai-copilot-lab.md").frontmatter["safe-outputs"]["create-pull-request"];
   assert.deepEqual(handler["allowed-files"], COPILOT_LAB);
   assert.deepEqual(buildAcks(request).ai.allowedFilesByWorkflow["cascade-ai-copilot-lab"], COPILOT_LAB);
 });
 
-test("AC47: the zeroDiffPaths of every AI edge equal the nineteen entries, in order", () => {
-  assert.equal(ZERO_DIFF.length, 19);
+test("AC47: the zeroDiffPaths of every AI edge equal the eighteen entries, in order", () => {
+  assert.equal(ZERO_DIFF.length, 18);
   for (const edgeId of ["copilot-lab", "pipeline-showcase"]) {
     assert.deepEqual(edgeOf(preset, edgeId).immutableGates.zeroDiffPaths, ZERO_DIFF, edgeId);
   }
@@ -92,7 +94,7 @@ test("AC47: the zeroDiffPaths of every AI edge equal the nineteen entries, in or
   assert.deepEqual(edgeOf(preset, "ai-cost-oracle").immutableGates.zeroDiffPaths, []);
 });
 
-test("AC47: none of the nineteen locked paths is included by any allowedFiles entry of any AI edge", () => {
+test("AC47: none of the eighteen locked paths is included by any allowedFiles entry of any AI edge", () => {
   for (const [edgeId, list] of [["copilot-lab", COPILOT_LAB], ["pipeline-showcase", SHOWCASE]]) {
     for (const locked of ZERO_DIFF) {
       for (const pattern of list) assert.equal(includes(pattern, locked), false, `${edgeId}: '${pattern}' includes locked '${locked}'`);
@@ -106,12 +108,14 @@ test("AC47: cascade-ai-copilot-lab's allowed-files contains none of the locked g
     "experiences/copilot-workshop/src/**",
     "src/**",
     "scripts/**",
-    "apps/lab-studio/server/src/{index,copilot-bridge,sandbox,sim-terminal,skills}.ts",
+    "apps/lab-studio/server/src/{index,copilot-bridge,sandbox,skills}.ts",
     "apps/lab-studio/server/src/index.ts",
     "apps/lab-studio/server/src/copilot-bridge.ts",
     "apps/lab-studio/server/src/sandbox.ts",
-    "apps/lab-studio/server/src/sim-terminal.ts",
     "apps/lab-studio/server/src/skills.ts",
+    "apps/lab-studio/server/tests/sandbox.test.ts",
+    "apps/lab-studio/server/tests/command-skills.test.ts",
+    "apps/lab-studio/server/tests/verify-commands.test.ts",
     "apps/lab-studio/client/src/hosted.ts",
     "apps/lab-studio/client/src/components/AccountBar.tsx",
     "tests/github-intermediate-labs.test.ts",
