@@ -488,7 +488,6 @@ A difference in any of them fails the verification that runs after you finish, a
 - `apps/lab-studio/server/src/index.ts`
 - `apps/lab-studio/server/src/copilot-bridge.ts`
 - `apps/lab-studio/server/src/sandbox.ts`
-- `apps/lab-studio/server/src/sim-terminal.ts`
 - `apps/lab-studio/server/src/skills.ts`
 - `apps/lab-studio/server/tests/sandbox.test.ts`
 - `apps/lab-studio/client/src/hosted.ts`

@@ -547,6 +547,75 @@ dependencyEdges:
         if (missing.length > 0) { console.error("Studio UI wiring missing: " + missing.join(", ")); process.exit(1); }
         '
       - |
+        # post-run check: Studio simulator and catalog preserve command-skill wiring and project cards
+        node --input-type=module -e '
+        import { readFileSync } from "node:fs";
+        const root = process.env.GITHUB_WORKSPACE + "/portfolio/";
+        const read = (file) => {
+          try { return readFileSync(root + file, "utf8"); }
+          catch { return null; }
+        };
+        const problems = [];
+        const sim = read("apps/lab-studio/server/src/sim-terminal.ts");
+        if (sim === null) {
+          problems.push("apps/lab-studio/server/src/sim-terminal.ts (unreadable)");
+        } else {
+          if (!/from\s+["\x27]\.\/skills\.js["\x27]/.test(sim)) problems.push("sim-terminal.ts: missing ./skills.js import");
+          for (const token of ["expandCommandSkill", "findWorkspaceSkill", "scanWorkspaceSkills", "export const skillCommands", "function runCommandSkill(", "is a knowledge skill, not a command"]) {
+            if (!sim.includes(token)) problems.push("sim-terminal.ts: missing " + token);
+          }
+          if (!/op\s*===\s*["\x27]reload["\x27]/.test(sim)) problems.push("sim-terminal.ts: missing reload check");
+          const forbidden = [
+            ["module import", /(?:from\s*|import\s+|import\s*\(\s*|require\s*\(\s*)["\x27](?:node:)?(?:child_process|http|http2|https|net|dgram|tls|dns|worker_threads|cluster|module|inspector)["\x27]/],
+            ["dynamic import(", /\bimport\s*\(/],
+            ["require(", /\brequire\s*\(/],
+            ["builtin/escape call", /\b(?:getBuiltinModule|createRequire|runInThisContext|compileFunction)\b|process\.(?:binding|_linkedBinding|dlopen)\b/],
+            ["fetch(", /(?:(?<![.\w$])|\b(?:globalThis|global)\s*\.\s*)fetch\s*\(/],
+          ];
+          for (const [label, re] of forbidden) {
+            if (re.test(sim)) problems.push("sim-terminal.ts: forbidden process/network/escape construct (" + label + ")");
+          }
+        }
+        const catalog = read("public/catalog.html");
+        if (catalog === null) {
+          problems.push("public/catalog.html (unreadable)");
+        } else {
+          for (const id of [
+            "id=\"project-card\"",
+            "id=\"ghec-project-card\"",
+            "id=\"intermediate-project-card\"",
+            "id=\"pipeline-project-card\"",
+            "id=\"ai-sdlc-project-card\"",
+            "id=\"cost-oracle-project-card\"",
+          ]) {
+            if (!catalog.includes(id)) problems.push("public/catalog.html: missing " + id);
+          }
+          const sourcesText = read("apps/lab-studio/lab-sources.json");
+          if (sourcesText === null) {
+            problems.push("apps/lab-studio/lab-sources.json (unreadable)");
+          } else {
+            let totalLabs = null;
+            try {
+              totalLabs = Object.keys(JSON.parse(sourcesText)).filter((k) => /^lab\d+$/.test(k)).length;
+            } catch {
+              problems.push("apps/lab-studio/lab-sources.json (unparseable)");
+            }
+            if (totalLabs !== null) {
+              if (totalLabs < 7) {
+                problems.push("lab-sources.json: unexpected hosted lab count " + totalLabs);
+              } else {
+                const expected = "+ " + (totalLabs - 7) + " more labs";
+                const moreLabsPattern = new RegExp("<span class=[\"\\x27]preview-muted[\"\\x27]>\\+\\s*" + (totalLabs - 7) + "\\s+more labs</span>");
+                if (!moreLabsPattern.test(catalog)) {
+                  problems.push("public/catalog.html: expected " + expected + " to match " + totalLabs + " hosted labs");
+                }
+              }
+            }
+          }
+        }
+        if (problems.length > 0) { console.error("Studio simulator/catalog guard failed: " + problems.join("; ")); process.exit(1); }
+        '
+      - |
         # post-run check: the upstream checkout stays read-only
         test -z "$(git -C <checkout> status --porcelain)"
     adaptationInstructions: >-
@@ -555,22 +624,25 @@ dependencyEdges:
       Treat the workshop report as opaque text and never assume that its exit code distinguishes drift from a crash.
       Changes are required when the workshop report lists changed, new or gone inputs or PROBLEM lines, or when lab-studio-drift.txt lists a lab in changedLabs.
       Update the workshop pages (experiences/copilot-workshop/content/index.ts, interludes.ts, lab-pace.ts and the m*.ts modules), experiences/copilot-workshop/public/LICENSE,
-      experiences/copilot-workshop/public/NOTICE.txt, README.md, public/copilot-project.html and tests/copilot-workshop.test.ts.
+      experiences/copilot-workshop/public/NOTICE.txt, README.md, public/copilot-project.html, public/catalog.html and tests/copilot-workshop.test.ts.
       Keep every page inside the content rules of the locked rules module: speech counted at 140 words a minute (SPEAKING_WPM) plus the live cues (LIVE_SECONDS),
       the audience-word limits, no hollow cards, cue discipline, source links pinned to the new revision and the 227 of 240 minute budget.
       The workshop sync command writes none of content/*.ts, lab-pace.ts or public/LICENSE, so update lab-pace.ts, public/LICENSE and the page content yourself,
       and keep every source-lab link pointing at the pinned revision.
       In tests/copilot-workshop.test.ts keep the lines before the first describe(, every describe( header and the five locked it(...) blocks byte for byte.
       Update the Studio labs and UI (apps/lab-studio/client/src/labs/**, apps/lab-studio/client/src/components/{Home,Manual,Rail}.tsx and apps/lab-studio/client/src/styles.css),
-      apps/lab-studio/README.md, apps/lab-studio/server/src/verify.ts and the Studio tests source.test.ts, lab-drift.test.ts and lesson-content.test.ts, and never edit sandbox.test.ts.
-      When porting upstream Studio UI and track changes into apps/lab-studio/client/src/labs/**, components/{Home,Manual,Rail}.tsx and styles.css, preserve:
+      apps/lab-studio/README.md, apps/lab-studio/server/src/sim-terminal.ts, apps/lab-studio/server/src/verify.ts and the Studio tests source.test.ts, lab-drift.test.ts, lesson-content.test.ts and sim-terminal.test.ts,
+      and never edit sandbox.test.ts, command-skills.test.ts or verify-commands.test.ts.
+      When porting upstream Studio UI, simulator, track and catalog changes into apps/lab-studio/client/src/labs/**, components/{Home,Manual,Rail}.tsx, styles.css, server/src/sim-terminal.ts and public/catalog.html, preserve:
       (i) in Home.tsx: loadWebsiteSession() and the /workspace/status check, resumePlace(), sourceRevisionUrl(), and the "three more exercises" (SOURCE_ONLY_EXERCISES) and setupGuideUrl() / SETUP_GUIDE.note sections required by source.test.ts;
       (ii) in Manual.tsx: MarkReadCard and sourceLabUrl() / sourceLabPath();
       (iii) in lab05.tsx: the final <Note> naming consolidate-lessons skill, It is a command skill, and /consolidate-lessons (required by lesson-content.test.ts) together with compares this wiki with GitHub Copilot Memory, custom memory service, and (Lab 10, step 5) (required by memory-sync.test.ts);
-      (iv) in apps/lab-studio/README.md: update the 40-hex Pinned to <sha> revision to $UPSTREAM_SHA (since apps/lab-studio/README.md is not in revisionPins.files);
-      (v) in public/copilot-project.html: update the 7-hex short revision in prose that bump-studio-revision-pins.mjs reports on stderr as unreplaced-short-sha;
-      (vi) flag any upstream changes to locked server files (sim-terminal.ts, sandbox.ts, copilot-bridge.ts, skills.ts, index.ts) in the pull request body for human review.
-      Hosted authentication and sandbox isolation must be preserved: the authentication and runtime tests, hosted.ts, AccountBar.tsx, and the gateway, bridge, sandbox, terminal and skills sources
+      (iv) in apps/lab-studio/server/src/sim-terminal.ts: the command-skill wiring (expandCommandSkill, findWorkspaceSkill and scanWorkspaceSkills imported from ./skills.js, export const skillCommands, runCommandSkill, /skills reload, and the "is a knowledge skill, not a command" and [command] handling required by command-skills.test.ts and verify-commands.test.ts), with no static/dynamic process, network, or host-escape constructs (child_process, http/https/net/dgram/tls/dns/worker_threads/cluster/module/inspector, dynamic import(), require(), getBuiltinModule, createRequire, runInThisContext, compileFunction, process.binding/_linkedBinding/dlopen, or fetch());
+      (v) in public/catalog.html: update only the Everything GitHub Copilot preview lab count (+ <N> more labs, where <N> is HOSTED_LAB_COUNT - 7) and keep all six project cards (project-card, ghec-project-card, intermediate-project-card, pipeline-project-card, ai-sdlc-project-card, cost-oracle-project-card) intact;
+      (vi) in apps/lab-studio/README.md: update the 40-hex Pinned to <sha> revision to $UPSTREAM_SHA (since apps/lab-studio/README.md is not in revisionPins.files);
+      (vii) in public/copilot-project.html: update the lab count and the 7-hex short revision in prose that bump-studio-revision-pins.mjs reports on stderr as unreplaced-short-sha;
+      (viii) flag any changes to apps/lab-studio/server/src/sim-terminal.ts (since it ships in the Studio runner server process alongside hosted routes and the Copilot bridge) as well as any upstream changes to locked server files (sandbox.ts, copilot-bridge.ts, skills.ts, index.ts) in the pull request body for human review.
+      Hosted authentication and sandbox isolation must be preserved: the authentication and runtime tests, hosted.ts, AccountBar.tsx, and the gateway, bridge, sandbox and skills sources
       of the Studio server stay zero-diff.
       Never touch the locked rule, runtime, authentication and sandbox files.
     adaptation:
@@ -603,6 +675,7 @@ dependencyEdges:
     allowedFiles:
       - README.md
       - public/copilot-project.html
+      - public/catalog.html
       - experiences/copilot-workshop/content/index.ts
       - experiences/copilot-workshop/content/interludes.ts
       - experiences/copilot-workshop/content/lab-pace.ts
@@ -620,10 +693,12 @@ dependencyEdges:
       - apps/lab-studio/client/src/components/Manual.tsx
       - apps/lab-studio/client/src/components/Rail.tsx
       - apps/lab-studio/client/src/styles.css
+      - apps/lab-studio/server/src/sim-terminal.ts
       - apps/lab-studio/server/src/verify.ts
       - apps/lab-studio/server/tests/source.test.ts
       - apps/lab-studio/server/tests/lab-drift.test.ts
       - apps/lab-studio/server/tests/lesson-content.test.ts
+      - apps/lab-studio/server/tests/sim-terminal.test.ts
     protectedFilesExclude:
       - /README.md
       - /apps/lab-studio/README.md
@@ -644,7 +719,6 @@ dependencyEdges:
         - apps/lab-studio/server/src/index.ts
         - apps/lab-studio/server/src/copilot-bridge.ts
         - apps/lab-studio/server/src/sandbox.ts
-        - apps/lab-studio/server/src/sim-terminal.ts
         - apps/lab-studio/server/src/skills.ts
         - apps/lab-studio/server/tests/sandbox.test.ts
         - apps/lab-studio/client/src/hosted.ts
@@ -826,7 +900,6 @@ dependencyEdges:
         - apps/lab-studio/server/src/index.ts
         - apps/lab-studio/server/src/copilot-bridge.ts
         - apps/lab-studio/server/src/sandbox.ts
-        - apps/lab-studio/server/src/sim-terminal.ts
         - apps/lab-studio/server/src/skills.ts
         - apps/lab-studio/server/tests/sandbox.test.ts
         - apps/lab-studio/client/src/hosted.ts

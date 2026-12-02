@@ -71,22 +71,27 @@ test("AC61: the copilot-lab prompt lists the workshop pages, notices, README, pa
   assert.ok(rules.includes("keep every source-lab link pointing at the pinned revision"));
 });
 
-test("AC62: the copilot-lab prompt lists the Studio labs, UI components, styles, README, verify.ts and three Studio tests as editable, the authentication, runtime and sandbox files as forbidden, and requires them to be preserved", () => {
+test("AC62: the copilot-lab prompt lists the Studio labs, UI components, styles, README, sim-terminal, verify.ts, catalog.html and four Studio tests as editable, the authentication, runtime and sandbox files as forbidden, and requires them to be preserved", () => {
   const body = bodyOf(LAB);
   const editable = section(body, "Files you may change");
   for (const file of [
+    "public/catalog.html",
     "apps/lab-studio/client/src/labs/**",
     "apps/lab-studio/client/src/components/Home.tsx",
     "apps/lab-studio/client/src/components/Manual.tsx",
     "apps/lab-studio/client/src/components/Rail.tsx",
     "apps/lab-studio/client/src/styles.css",
     "apps/lab-studio/README.md",
+    "apps/lab-studio/server/src/sim-terminal.ts",
     "apps/lab-studio/server/src/verify.ts",
     "apps/lab-studio/server/tests/source.test.ts",
     "apps/lab-studio/server/tests/lab-drift.test.ts",
     "apps/lab-studio/server/tests/lesson-content.test.ts",
+    "apps/lab-studio/server/tests/sim-terminal.test.ts",
   ]) assert.ok(editable.includes(`\`${file}\``), `editable: ${file}`);
-  assert.equal(editable.includes("sandbox.test.ts"), false, "sandbox.test.ts is not editable");
+  for (const lockedTest of ["sandbox.test.ts", "command-skills.test.ts", "verify-commands.test.ts"]) {
+    assert.equal(editable.includes(lockedTest), false, `${lockedTest} is not editable`);
+  }
   const forbidden = section(body, "Files you must not change");
   for (const file of [
     "tests/auth.test.ts",
@@ -94,12 +99,12 @@ test("AC62: the copilot-lab prompt lists the Studio labs, UI components, styles,
     "apps/lab-studio/server/src/index.ts",
     "apps/lab-studio/server/src/copilot-bridge.ts",
     "apps/lab-studio/server/src/sandbox.ts",
-    "apps/lab-studio/server/src/sim-terminal.ts",
     "apps/lab-studio/server/src/skills.ts",
     "apps/lab-studio/server/tests/sandbox.test.ts",
     "apps/lab-studio/client/src/hosted.ts",
     "apps/lab-studio/client/src/components/AccountBar.tsx",
   ]) assert.ok(forbidden.includes(`\`${file}\``), `forbidden: ${file}`);
+  assert.equal(forbidden.includes("`apps/lab-studio/server/src/sim-terminal.ts`"), false, "sim-terminal.ts is no longer forbidden");
   const flat = body.replace(/\s+/g, " ");
   assert.match(flat, /Hosted authentication and sandbox isolation must be preserved/);
   for (const phrase of [
@@ -117,6 +122,12 @@ test("AC62: the copilot-lab prompt lists the Studio labs, UI components, styles,
     "It is a command skill",
     "/consolidate-lessons",
     "(Lab 10, step 5)",
+    "expandCommandSkill",
+    "skillCommands",
+    "runCommandSkill",
+    "flag any changes to apps/lab-studio/server/src/sim-terminal.ts",
+    "public/catalog.html",
+    "HOSTED_LAB_COUNT - 7",
     "Pinned to <sha>",
     "unreplaced-short-sha",
   ]) assert.ok(flat.includes(phrase), `Studio preservation rule: ${phrase}`);
