@@ -1,3 +1,6 @@
 {
-  "strict": true
+  "strict": true,
+  "protected_files": {
+    "exclude": []
+  }
 }

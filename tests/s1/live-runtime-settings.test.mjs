@@ -54,12 +54,20 @@ test("ae32bf1: drift-gh-admin-msft installs the dependencies of its target after
   assert.ok(at < steps.findIndex(isAgentStep), "and before the step that executes the agent");
 });
 
-test("ae32bf1: the drift workflows of the projects that did not ask for the install keep their five pre-agent steps", () => {
-  for (const key of ["copilot-lab", "self-improving-agents", "ai-cost-oracle"]) {
+test("ae32bf1: the drift workflows of the projects that did not ask for the install keep their pre-agent pipeline without target npm install (5 steps baseline; +1 E5 scanner step for self-improving-agents)", () => {
+  for (const [key, expectedSteps, scannerScript] of [
+    ["copilot-lab", 5, null],
+    ["self-improving-agents", 6, "scan-code-quality.mjs"],
+    ["ai-cost-oracle", 5, null],
+  ]) {
     for (const [label, workflow] of versions(`drift-${key}.md`)) {
       const { install, rest } = splitFactoryInstall(workflow.frontmatter["pre-agent-steps"]);
       assert.equal(install.length, 1, `${key} ${label}: the engine install comes first`);
-      assert.equal(rest.length, 5, `${key} ${label}`);
+      assert.equal(rest.length, expectedSteps, `${key} ${label}`);
+      if (scannerScript) {
+        assert.ok(String(rest[4].run ?? "").includes(scannerScript), `${key} ${label}: E5 scanner runs before uploading the watch index`);
+        assert.equal(rest[5].name, UPLOAD_STEP_NAME, `${key} ${label}: watch index upload follows the scanner`);
+      }
     }
     assert.equal(agentSteps(`drift-${key}`).some((step) => step.run === "npm ci --ignore-scripts" && step["working-directory"] !== undefined), false, `${key}: the lock installs nothing`);
   }
@@ -180,17 +188,25 @@ test("43926158616: the cascades, whose token has the orchestrator's owner, still
   }
 });
 
-// What that scope gives up, which SPEC-01 AC69 records. The conclusion job of gh-aw v1.0.1 mints a token of its own, with the owner, repositories and permissions of the safe_outputs job, and hands it to
-// the gh-aw scripts of six steps. Those scripts address the repository that the workflow runs in (`context.repo`, the central repository), not the target-repo of a handler, and a token that is minted
-// for the target alone cannot reach it, so the central-repository writes of the conclusion job are given up in every drift and implementation workflow, in those of a target with the central
-// repository's owner too (their token named the central repository before). Of the six scripts only handle_detection_runs.cjs writes there under the settings that the renderer makes: when the
-// detection job concludes warning or failure it searches for the issue "[aw] Detection Runs", opens it if there is none and comments on it, and it catches every error, so the step warns and the job
-// does not fail. The fleet renders threat-detection: continue-on-error: false, so the lock sets GH_AW_DETECTION_CONTINUE_ON_ERROR to "false", a detection problem concludes failure and fails the
-// detection job, and escalate_failure still opens the [sdlc-failure] issue of the central repository for it, with the token of its own job.
+// What that scope gives up, which SPEC-01 AC69 records. The conclusion job of gh-aw v1.2.2 mints a token of its own, with the owner and repositories of the safe_outputs job (the
+// target alone) and permission-actions: read plus contents/issues/pull-requests: write, and hands it to the gh-aw scripts of six steps: four directly (handle_noop_message.cjs,
+// handle_detection_runs.cjs, missing_tool.cjs, report_incomplete_handler.cjs) and two with an `|| github.token` fallback (handle_agent_failure.cjs, report_failed_jobs.cjs); a
+// seventh step (generate_usage_artifacts.cjs) runs without an explicit github-token (using default github.token) and, via unified_session.cjs -> workflow_job_durations.cjs,
+// issues a read-only actions.listJobsForWorkflowRunAttempt call against the central repository whenever GH_AW_JOB_DURATIONS is empty, making no GitHub API write calls. Those six
+// scripts address the repository that the workflow runs in (`context.repo`, the central repository), not the target-repo of a handler; a token minted for the target alone cannot
+// write to the central repository (on a public central repo it may still read, but writes fail and are caught), even with permission-actions: read, so the central-repository writes
+// of the conclusion job remain given up whenever the App token mints. Under the rendered settings, GH_AW_NOOP_REPORT_AS_ISSUE and GH_AW_FAILURE_REPORT_AS_ISSUE are "false", so
+// handle_noop_message.cjs and handle_agent_failure.cjs never write an issue even on github.token fallback; missing_tool.cjs and report_incomplete_handler.cjs only log;
+// handle_detection_runs.cjs gets APP_TOKEN without fallback so "[aw] Detection Runs" stays given up and fails soft while escalate_failure reports detection failure via
+// secrets.GITHUB_TOKEN under GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"; and report_failed_jobs.cjs can open "[aw] Failed jobs" in the central repository only if
+// safe-outputs-app-token itself failed to mint (activating || github.token) AND a non-builtin job (escalate_failure or implement_report) also failed.
 const APP_TOKEN = "${{ steps.safe-outputs-app-token.outputs.token }}";
+const APP_TOKEN_OR_GITHUB = "${{ steps.safe-outputs-app-token.outputs.token || github.token }}";
 /** The gh-aw script that a github-script step of a lock runs: the `<name>.cjs` that it requires after the one that sets up the globals. */
 const handlerOf = (step) => [...String(step.with?.script ?? "").matchAll(/path\.join\(actionsDir, '([\w.]+\.cjs)'\)/g)].map((match) => match[1]).find((name) => name !== "setup_globals.cjs");
-const CONCLUSION_SCRIPTS = ["handle_agent_failure.cjs", "handle_detection_runs.cjs", "handle_noop_message.cjs", "missing_tool.cjs", "report_failed_jobs.cjs", "report_incomplete_handler.cjs"];
+const APP_ONLY_CONCLUSION_SCRIPTS = ["handle_detection_runs.cjs", "handle_noop_message.cjs", "missing_tool.cjs", "report_incomplete_handler.cjs"];
+const FALLBACK_CONCLUSION_SCRIPTS = ["handle_agent_failure.cjs", "report_failed_jobs.cjs"];
+const CONCLUSION_SCRIPTS = [...APP_ONLY_CONCLUSION_SCRIPTS, ...FALLBACK_CONCLUSION_SCRIPTS].sort();
 
 test("43926158616 (AC69): the central-repository writes of the conclusion job are given up by every drift and implementation workflow, those of a target with the central owner included, and escalate_failure is what still reports a failed run there", () => {
   const central = presetManifest().projects.find((project) => project.projectKey === "ai-sdlc").repo;
@@ -199,20 +215,27 @@ test("43926158616 (AC69): the central-repository writes of the conclusion job ar
   for (const project of DRIFT_PROJECTS) {
     for (const id of [`drift-${project.projectKey}`, `implement-${project.projectKey}`]) {
       const lock = lockOf(id);
-      // the writes: the scripts of the conclusion job that get the token, and the settings that keep five of the six from writing to the central repository
-      const writers = lock.jobs.conclusion.steps.filter((step) => step.with?.["github-token"] === APP_TOKEN);
-      assert.deepEqual(writers.map(handlerOf).sort(), CONCLUSION_SCRIPTS, `${id}: the scripts that get the token of the conclusion job; a new one has to be read for what it writes to the central repository, and AC69 amended`);
+      // the writes: the scripts of the conclusion job that get the App token (four directly, two with || github.token fallback in v1.2.2)
+      const appOnly = lock.jobs.conclusion.steps.filter((step) => step.with?.["github-token"] === APP_TOKEN);
+      const withFallback = lock.jobs.conclusion.steps.filter((step) => step.with?.["github-token"] === APP_TOKEN_OR_GITHUB);
+      assert.deepEqual(appOnly.map(handlerOf).sort(), APP_ONLY_CONCLUSION_SCRIPTS, `${id}: the scripts that get the App token with no fallback; a new one has to be read for what it writes to the central repository, and AC69 amended`);
+      assert.deepEqual(withFallback.map(handlerOf).sort(), FALLBACK_CONCLUSION_SCRIPTS, `${id}: the scripts that fall back to github.token only when safe-outputs-app-token fails to mint; a new one has to be read and AC69 amended`);
+      const noExplicitToken = lock.jobs.conclusion.steps.filter((step) => step.with?.script !== undefined && step.with?.["github-token"] === undefined);
+      assert.deepEqual(noExplicitToken.map(handlerOf).sort(), ["generate_usage_artifacts.cjs"], `${id}: only the read-only usage-artifact script runs without an explicit github-token`);
+      const writers = [...appOnly, ...withFallback];
       const step = (stepId) => writers.find((candidate) => candidate.id === stepId);
       assert.equal(handlerOf(step("detection_runs")), "handle_detection_runs.cjs", `${id}: the Log detection run step is the one that writes to the central repository`);
+      assert.equal(step("detection_runs").with["github-token"], APP_TOKEN, `${id}: detection_runs has no github.token fallback`);
       assert.equal(step("noop").env.GH_AW_NOOP_REPORT_AS_ISSUE, "false", `${id}: handle_noop_message.cjs posts nothing`);
-      assert.equal(step("handle_agent_failure").env.GH_AW_FAILURE_REPORT_AS_ISSUE, "false", `${id}: handle_agent_failure.cjs opens and comments on nothing`);
-      // the token: the target alone, so that none of those writes reaches the central repository, and no actions permission, which report_failed_jobs.cjs needs to list the jobs of the run
+      assert.equal(step("handle_agent_failure").env.GH_AW_FAILURE_REPORT_AS_ISSUE, "false", `${id}: handle_agent_failure.cjs opens and comments on nothing, even on github.token fallback`);
+      // the token: the target alone, so that none of those writes reaches the central repository when the App token mints (even with permission-actions: read in v1.2.2)
       const mints = tokenSteps(id, "conclusion");
       assert.equal(mints.length, 1, `${id}: the conclusion job mints one token`);
       const requested = mints[0].with.repositories.split("\n").map((name) => `${mints[0].with.owner}/${name}`);
       assert.deepEqual(requested, [project.repo], `${id}: the target alone`);
       if (sameOwner.includes(project)) assert.equal(mints[0].with.owner, central.split("/")[0], `${id}: the token has the central repository's owner and still does not ask for the central repository`);
-      assert.deepEqual(Object.keys(mints[0].with).filter((key) => key.startsWith("permission-")).sort(), ["permission-contents", "permission-issues", "permission-pull-requests"], `${id}: no actions permission`);
+      assert.deepEqual(Object.keys(mints[0].with).filter((key) => key.startsWith("permission-")).sort(), ["permission-actions", "permission-contents", "permission-issues", "permission-pull-requests"], `${id}: gh-aw v1.2.2 permissions (actions: read, contents/issues/pull-requests: write, scoped to target alone)`);
+      assert.equal(mints[0].with["permission-actions"], "read", `${id}: actions permission is read-only`);
       // the detection problem that is left to record, and the job that reports it
       assert.equal(lock.jobs.detection.steps.find((candidate) => candidate.id === "detection_conclusion").env.GH_AW_DETECTION_CONTINUE_ON_ERROR, "false", `${id}: a detection problem fails the detection job`);
       const escalation = lock.jobs.escalate_failure;
@@ -228,7 +251,7 @@ test("43926158616 (AC69): the central-repository writes of the conclusion job ar
 test("43926158616 (AC69): the spec and the generator say what the token of a drift or implementation workflow gives up, and do not claim that those workflows write only to their target", () => {
   const row = readText(abs("specs", "01-manifest-and-reconciler.md")).split("\n").find((line) => line.startsWith("| AC69 |"));
   assert.ok(row, "the spec has the AC69 row");
-  for (const text of [...CONCLUSION_SCRIPTS, "[aw] Detection Runs", "gh-admin-msft", "given up", "GH_AW_DETECTION_CONTINUE_ON_ERROR", "escalate_failure", "secrets.GITHUB_TOKEN"]) assert.ok(row.includes(text), `AC69 names ${text}`);
+  for (const text of [...CONCLUSION_SCRIPTS, "[aw] Detection Runs", "[aw] Failed jobs", "permission-actions", "|| github.token", "gh-admin-msft", "given up", "GH_AW_DETECTION_CONTINUE_ON_ERROR", "escalate_failure", "secrets.GITHUB_TOKEN"]) assert.ok(row.includes(text), `AC69 names ${text}`);
   assert.equal(row.includes("is the only repository that they write to"), false, "AC69 does not claim what the conclusion job disproves");
   const generator = readText(engineFile("src", "reconcile.mjs"));
   assert.equal(/writes? only to the target/i.test(generator), false, "no comment of the generator claims it either");

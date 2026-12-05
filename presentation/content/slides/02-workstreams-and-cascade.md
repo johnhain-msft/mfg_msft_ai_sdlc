@@ -20,7 +20,7 @@ S1 | SPEC-01 · Reconciler | specs/01-manifest-and-reconciler.md
 - `scripts/`
 - `.github/workflows/`
 :::col Engine · Public Package
-- `ai-sdlc-factory v0.2.0`
+- `ai-sdlc-factory v0.3.0`
 - `sdlc-reconcile`
 - `sdlc-bootstrap`
 - `sdlc-onboard`

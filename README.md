@@ -29,8 +29,8 @@ Nothing generated is edited by hand. A workflow under `.github/workflows/` that 
 ## Prerequisites
 
 * **Node.js 22 or newer** and **git**. The generated workflows run Node.js 24, and so does CI.
-* **gh-aw >= v1.0.1.** Older releases are affected by `GHSA-8h78-hpm7-29gg` (gh-aw `>= 0.83.3` and `< 0.85.4` wrote raw process output into the
-  safe-outputs artifact, which can expose CI trigger tokens), and the engine's commands refuse to run with one. To upgrade:
+* **gh-aw >= v1.2.2.** Releases `>= 0.83.3` and `< 0.85.4` are affected by `GHSA-8h78-hpm7-29gg` (they wrote raw process output into the
+  safe-outputs artifact, which can expose CI trigger tokens), and `ai-sdlc-factory v0.3.0` requires `gh-aw >= v1.2.2` for its AI-credit guardrails and OpenTelemetry export. To upgrade:
 
   ```
   gh extension install github/gh-aw        # or: gh extension upgrade gh-aw
@@ -54,7 +54,7 @@ node presentation/build.mjs                  # build the briefing deck
 
 **Test.** `npm test` runs every `*.test.mjs` under `tests/`, in `--test-concurrency=4`. The tests start real `bash` and `git`, so they take a while:
 run the one that you are working on with `node --test tests/s2/open-pr-dedup.test.mjs`. `SDLC_REAL_GH_AW=1 npm test` also compiles the committed
-workflow sources with the real gh-aw (v1.0.1 or newer) and compares the hashes of the committed locks (`tests/parity.test.mjs`).
+workflow sources with the real gh-aw (v1.2.2 or newer) and compares the hashes of the committed locks (`tests/parity.test.mjs`).
 
 **Regenerate the workflows.** After you change `sdlc.yaml`, `instructions/` or the engine, run `npx sdlc-reconcile --request
 tests/fixtures/request.reference.json` from the root of the repository (`npm run reconcile -- --request tests/fixtures/request.reference.json` is the
@@ -113,10 +113,11 @@ reconciler and checks readiness. The onboarding command inspects a repository an
 `docs/`. Nothing is ever placed in a file, a command-line flag or a log: secrets come from the environment or a prompt that
 does not echo.
 
-`.github/workflows/sdlc-onboard.md` is a workflow with one `workflow_dispatch` input per flag, whose agent is told to run the same command and to open a
-pull request that a human must review and merge: `auto-merge` is never enabled. As the reconciler renders it today that workflow installs neither the
-`gh aw` CLI nor the npm dependencies and passes `APP_CLIENT_ID` and `APP_PRIVATE_KEY` only to its token-minting steps, so its agent cannot run the command
-yet (open question OQ51 in `specs/05-packaging-bootstrap-and-governance.md`); run the command from a working copy of this repository.
+`.github/workflows/sdlc-onboard.md` is a workflow with one `workflow_dispatch` input per flag. Its pre-agent steps run on the runner before the agent
+container starts: they install the factory and an isolated `gh-aw` v1.2.2 CLI, mint a scoped GitHub App installation token (`contents: read`,
+`actions-variables: write`) for the central repository and same-owner dispatch inputs, and execute `sdlc-onboard` with the inputs. The agent then has no
+network and never sees the App key or token: it reviews the diff, commits only the manifest and instruction files, and opens a pull request that a human
+must review and merge (`auto-merge` is never enabled). You can also run `npx sdlc-onboard` locally from a working copy of this repository.
 
 ## Sync state and resets
 
@@ -159,7 +160,7 @@ Each `drift-<projectKey>` workflow, on its schedule or dispatched by hand:
   that neither run saw, so nothing published between two runs is dropped in silence;
 * reads a source page that the snapshot does not hold with `curl`, which reaches the hosts of the watched URLs and of
   the cited pages and nothing else: Copilot gets one `--allow-url` engine argument for each host of `network.allowed`,
-  and the firewall refuses every other host. (`gh-aw` v1.0.1 runs Copilot offline behind its API proxy, where the
+  and the firewall refuses every other host. (`gh-aw` v1.2.2 runs Copilot offline behind its API proxy, where the
   native `web_fetch` tool does not exist.)
 * opens a pull request only for the changes that a source corroborates. An earlier drift pull request stays open: the
   next run no longer lists its items, so closing it would drop them. A second run on the same day does not replace the
