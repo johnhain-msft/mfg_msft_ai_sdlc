@@ -27,6 +27,8 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+max-ai-credits: 2000
+max-daily-ai-credits: 10000
 network:
   allowed:
     - docs.github.com
@@ -99,6 +101,7 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
+    max-ai-credits: 1000
   create-pull-request:
     target-repo: ms-mfg-community/day-in-the-life-copilot-lab
     title-prefix: "chore(sdlc-drift): "
@@ -117,7 +120,9 @@ safe-outputs:
     exclude-lock-yml: true
     protected-files:
       policy: blocked
-      exclude: []
+      exclude:
+        - README.md
+        - pyproject.toml
     auto-merge: false
     fallback-as-issue: true
     max: 1
@@ -133,6 +138,7 @@ safe-outputs:
     max: 1
 engine:
   id: copilot
+  model: opus
   copilot-sdk: true
   env:
     COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
@@ -282,7 +288,7 @@ You maintain the repository `ms-mfg-community/day-in-the-life-copilot-lab`, chec
 
 ## Registration instructions
 
-Audit the lab content registry and the lab content against the watched sources and propose only safe, mechanical updates.
+Audit the lab content registry and the lab content against the watched sources and propose substantive, source-backed updates across the registry and labs.
 
 You audit the content registry of the Day-in-the-Life Copilot Lab and the lab content that depends on it. The registry lives at `docs/_meta/registry.yaml`; treat it as the source of truth for what the labs claim is current. The report is `docs/_meta/audit-report.md`, generated fresh from `docs/_meta/audit-report.template.md` on every run.
 
@@ -305,8 +311,9 @@ Compare the registry and the labs with the snapshots under `/tmp/gh-aw/agent/sou
 
 - Treat `gh_aw_schema_version` as report-only. Report new `github/gh-aw` releases in `docs/_meta/audit-report.md`, and never change that value.
 - Never edit, recompile or delete anything under `.github/workflows/`: the lab's compiled workflow files were built with a pinned compiler and are not yours to touch.
-- Registry edits are for safe updates only: patch or minor SDK bumps, fixed redirected URLs and added in-scope MCP servers. Record major version changes and model-catalogue churn in the report only.
-- Edit lab files mechanically only (for example a moved URL or a renamed product). Never rewrite prose.
+- Apply corroborated, substantive updates to `docs/_meta/registry.yaml` (including SDK/CLI version bumps, model-catalogue updates, redirected URLs and in-scope MCP server updates, keeping `gh_aw_schema_version` strictly report-only) and keep consuming lab files, docs, exercises and examples aligned with those updates — updating prose, instructions and code examples where sources require it rather than restricting edits to mechanical swaps.
+- When a source-backed change involves a judgement call (for example major version migrations, model-catalogue replacements or exercise rewrites), apply the best-supported update directly and record each judgement call under `## Judgement calls — review these` in the pull request body with the files changed, the supporting source and the alternatives considered.
+- Never weaken, skip or delete any test to make a run pass.
 - The pull requests that this upkeep must not duplicate are the ones that the lab's own scheduled audit opens (`automation/weekly-audit-*`, labelled `content-audit`). The operating rules at the end say what to do with each match that `/tmp/gh-aw/agent/open-pr-dedup.json` lists: your own earlier pull request stays open and is no reason to skip, and a pull request of the lab's self-improvement run is another upkeep.
 - Name the working branch `weekly-audit-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself.
 - The report must keep its four required sections: `## Summary`, `## Checks`, `## Suggestions for Additions` and `## Metadata`.
@@ -325,9 +332,9 @@ Read `/tmp/gh-aw/agent/run-context.json` before you start; the orchestrator wrot
 
 Compare the watched-source snapshots with the target's documentation, labs and presentation content, and keep them in step with what a corroborated source supports.
 
-## Change policy: corrections-and-additions
+## Change policy: judgement-and-flag
 
-Within the limits of the registration instructions, your pull request applies source-backed corrections and additions: a correction is a change where a corroborated source contradicts what this repository says, and an addition is content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note). Judgement calls are not applied: list them under `## For a human`, which the implementation of the report leaves alone.
+Within the limits of the registration instructions, your pull request applies source-backed corrections, additions and judgement calls: a correction is a change where a corroborated source contradicts what this repository says, an addition is content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note), and a judgement call is a change that a source supports but that needs a choice which the source does not make for you. Whenever the pull request makes a judgement call, its body has a `## Judgement calls — review these` heading that lists each judgement call with the files that you changed, the source and the alternatives that you considered.
 
 ## Watched sources
 
@@ -350,14 +357,13 @@ That list is your work list, and every item of it gets a decision. Triage each i
 
 ## Drift report
 
-File a drift report when at least one item of the work list is recommended, could not be confirmed or is left for a human, or when this run has a limitation that a human has to know about: a source that could not be fetched, or a possible gap that you could not close. File it with exactly one `create_issue` call; a human reads it, and filing it starts its implementation: a run of the workflow `implement-copilot-lab` researches every item under `## Recommended` and `## Could not confirm` again and opens one pull request that closes the report, starting from the report alone. Title it `Drift report: copilot-lab YYYY-MM-DD` with the current UTC date (the `[sdlc-drift] ` prefix is added for you). When there is nothing of that kind (every item is not relevant or applied by your pull request, every source was fetched and every gap closed), file no report: call `noop` with one line that says how many items you triaged and which baseline you compared with. Your pull request lists the items that it applies; the report does not list them again.
+File a drift report when at least one item of the work list is recommended or could not be confirmed, or when this run has a limitation that a human has to know about: a source that could not be fetched, or a possible gap that you could not close. File it with exactly one `create_issue` call; a human reads it, and filing it starts its implementation: a run of the workflow `implement-copilot-lab` researches every item under `## Recommended` and `## Could not confirm` again and opens one pull request that closes the report, starting from the report alone. Title it `Drift report: copilot-lab YYYY-MM-DD` with the current UTC date (the `[sdlc-drift] ` prefix is added for you). When there is nothing of that kind (every item is not relevant or applied by your pull request, every source was fetched and every gap closed), file no report: call `noop` with one line that says how many items you triaged and which baseline you compared with. Your pull request lists the items that it applies; the report does not list them again.
 
-When the registration instructions above define a report of their own (such as `docs/_meta/audit-report.md` or `self-improvement-report.md`), write that report as they say on every run, a dry run and a run that changes nothing included, because the checks that run after you look for it; the body of the issue is that report followed by the sections below other than `## Summary`. Otherwise the body has these sections, in this order, and leaves out `## Recommended`, `## Could not confirm` and `## For a human` when they would be empty:
+When the registration instructions above define a report of their own (such as `docs/_meta/audit-report.md` or `self-improvement-report.md`), write that report as they say on every run, a dry run and a run that changes nothing included, because the checks that run after you look for it; the body of the issue is that report followed by the sections below other than `## Summary`. Otherwise the body has these sections, in this order, and leaves out `## Recommended` and `## Could not confirm` when they would be empty:
 
 - `## Summary`: the baseline run, what changed upstream since then and what this run did, including the pull request that it opened, if any, and one line that counts the items that you triaged as not relevant (never list them).
-- `## Recommended`: a task list (`- [ ] `) of the corrections and additions that this run did not change and should be changed: corrections, where a corroborated source contradicts this repository, and additions, content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note). Each item says what to change, names the files that it concerns and links its source.
+- `## Recommended`: a task list (`- [ ] `) of the corrections, additions and judgement calls that this run did not change and should be changed: corrections, where a corroborated source contradicts this repository; additions, content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note); and judgement calls, changes that a source supports but that need a choice which the source does not make for you. Each item says what to change, names the files that it concerns and links its source.
 - `## Could not confirm`: a task list (`- [ ] `) of the claims that you could not corroborate, each with its source, what stopped you and the files that it would concern.
-- `## For a human`: a list of source-backed judgement calls left for a human reviewer, each with what the source announces, the files that it concerns and its source.
 - `## Limitations`: the sources that could not be fetched, the possible gaps that you could not close and the checks that could not run.
 
 Call `create_pull_request` before `create_issue` and name the pull request in the report. In a dry run call neither: `/tmp/gh-aw/agent/dry-run-proposal.json` exists already with `null` under `proposal` and `report`; replace the `null` of `report` with the report that you would have filed, `{ "title": ..., "body": ... }`, using the edit tool: the shell of this workflow refuses a redirection or a heredoc. Leave it `null` when you would have filed none.

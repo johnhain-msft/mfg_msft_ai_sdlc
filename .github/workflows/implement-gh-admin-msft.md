@@ -23,6 +23,8 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+max-ai-credits: 2000
+max-daily-ai-credits: 10000
 network:
   allowed:
     - docs.github.com
@@ -100,6 +102,7 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
+    max-ai-credits: 1000
   create-pull-request:
     target-repo: johnhain-msft/gh-admin-msft
     title-prefix: "chore(sdlc-implement): "
@@ -118,7 +121,9 @@ safe-outputs:
     exclude-lock-yml: true
     protected-files:
       policy: blocked
-      exclude: []
+      exclude:
+        - README.md
+        - pyproject.toml
     auto-merge: false
     fallback-as-issue: true
     max: 1
@@ -129,6 +134,7 @@ safe-outputs:
     max: 1
 engine:
   id: copilot
+  model: opus
   copilot-sdk: true
   env:
     COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
@@ -299,7 +305,7 @@ Before evaluating drift, check whether `.github/sdlc/AGENTS.md` and `.github/sdl
 
 - Make source-backed curriculum updates across labs, reference docs, slide sources, and presenter script sources. Do not rename files, delete existing labs, or invent unverified features.
 - Do not edit the repository's tests, validation scripts or generated files that the build overwrites; change the sources and rebuild.
-- If a source contradicts the material but the right replacement is a judgement call, record it in the summary for a human and leave the text as it is.
+- When a corroborated source requires a judgement call (for example reorganizing a lab flow, choosing between replacement patterns, or rewriting outdated guidance across labs and slides), make the clearest source-backed update directly and list each judgement call under `## Judgement calls — review these` in the pull request body with the files changed, the supporting source and the alternatives considered.
 - Name the working branch `weekly-audit-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself.
 - Propose all updates through the pull request safe output for human review; never merge.
 - When nothing needs to change, record that outcome and do not open a pull request.
@@ -325,7 +331,7 @@ For each item:
 
 1. Research it again: read its source with `curl --fail --silent --show-error --location <url>`, piped into `grep` or `head` when the page is long, follow the links of that page to the documentation that it names, and corroborate it through the Microsoft Learn and Context7 servers. `curl` reaches the hosts of the watched URLs and of the cited pages and no other, there is no `web_fetch` tool, and the shell has no `wget` or `gh` and refuses a redirection or a heredoc. Open the source of every `## Recommended` and `## Could not confirm` item before deciding it, and leave an item undecided only on a fetch failure whose error is quoted.
 2. Find every place in this repository that it concerns: search the checkout, not only the files that the report names.
-3. Change what the sources support, within the limits of the registration instructions: corrections, where a corroborated source contradicts what this repository says, and additions, content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note). When the source does not support the change, when the instructions do not ask for it or when the right change is a judgement call, leave the text as it is and say which of these it is in the pull request.
+3. Change what the sources support, within the limits of the registration instructions: corrections, where a corroborated source contradicts what this repository says; additions, content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note); and judgement calls, changes that a source supports but that need a choice which the source does not make for you. When the source does not support the change or the instructions do not ask for it, leave the text as it is and say which of these it is in the pull request.
 
 When the registration instructions define a report of their own (such as `docs/_meta/audit-report.md` or `self-improvement-report.md`), write it as they say, because the checks that run after you look for it.
 
@@ -337,6 +343,7 @@ Run the build commands, commit your changes to the branch `implement-report-<num
 
 - the title `drift report #<number>: <what it changes>`;
 - a body with one entry for each item of the report: done, with what changed, the files and the source; or not done, with the reason: what the source says, why the instructions do not ask for the change, or the error that stopped the fetch;
+- whenever you make a judgement call, in that body a `## Judgement calls — review these` heading that lists each judgement call with the files that you changed, the source and the alternatives that you considered;
 - the last line `Closes #<number>`, so that merging the pull request closes the report. Write `fixes`, `closes` or `resolves` before an issue number nowhere else.
 
 When no item survives the research, open no pull request: call `add_comment` with what you found for each item. A comment goes to the report and nowhere else.

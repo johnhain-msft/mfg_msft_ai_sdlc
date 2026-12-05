@@ -21,7 +21,7 @@ Before evaluating drift, check whether `.github/sdlc/AGENTS.md` and `.github/sdl
 
 - Make source-backed curriculum updates across labs, reference docs, slide sources, and presenter script sources. Do not rename files, delete existing labs, or invent unverified features.
 - Do not edit the repository's tests, validation scripts or generated files that the build overwrites; change the sources and rebuild.
-- If a source contradicts the material but the right replacement is a judgement call, record it in the summary for a human and leave the text as it is.
+- When a corroborated source requires a judgement call (for example reorganizing a lab flow, choosing between replacement patterns, or rewriting outdated guidance across labs and slides), make the clearest source-backed update directly and list each judgement call under `## Judgement calls — review these` in the pull request body with the files changed, the supporting source and the alternatives considered.
 - Name the working branch `weekly-audit-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself.
 - Propose all updates through the pull request safe output for human review; never merge.
 - When nothing needs to change, record that outcome and do not open a pull request.

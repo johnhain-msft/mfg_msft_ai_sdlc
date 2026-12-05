@@ -61,7 +61,7 @@ function job() {
 
 test("the manifest declares the lab validator as the one staged script of the two projects that run it, and of no other project", () => {
   const staged = Object.fromEntries(DRIFT_KEYS.map((key) => [key, driftPreset(key).driftAudit.stagedScripts ?? []]));
-  assert.deepEqual(staged, { "gh-admin-msft": [], "copilot-lab": [VALIDATOR], "self-improving-agents": [VALIDATOR], "ai-cost-oracle": [] });
+  assert.deepEqual(staged, { "gh-admin-msft": [], "copilot-lab": [VALIDATOR], "self-improving-agents": [VALIDATOR], portfolio: [], "ai-cost-oracle": [] });
   assert.ok(fs.statSync(abs(...VALIDATOR.split("/"))).isFile(), `${VALIDATOR} is a file of this repository`);
 });
 

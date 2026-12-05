@@ -61,33 +61,42 @@ test("AC5: eight project entries with the named keys and repositories", () => {
   );
 });
 
-test("AC5: driftAudit.enabled is true for exactly gh-admin-msft, copilot-lab, self-improving-agents and ai-cost-oracle", () => {
+test("AC5: driftAudit.enabled is true for exactly gh-admin-msft, copilot-lab, self-improving-agents, portfolio and ai-cost-oracle", () => {
   const enabled = manifest.projects.filter((project) => project.driftAudit.enabled).map((project) => project.projectKey);
-  assert.deepEqual(enabled, ["gh-admin-msft", "copilot-lab", "self-improving-agents", "ai-cost-oracle"]);
+  assert.deepEqual(enabled, ["gh-admin-msft", "copilot-lab", "self-improving-agents", "portfolio", "ai-cost-oracle"]);
 });
 
 // Two live runs of drift-gh-admin-msft failed until these were set by hand in the generated workflow (ae32bf1: the dependencies of the target were missing from
 // the sandbox; 61f0678: the allowlist refused the text tools of the validators). They are data of the manifest, so that no reconcile can take them out again.
 const GH_ADMIN_MSFT_BASH_COMMANDS = ["awk", "cd", "cut", "diff", "echo", "jq", "mkdir", "npm", "python3", "rg", "sed", "sort", "tr", "uniq", "xargs"];
+const PORTFOLIO_BASH_COMMANDS = ["awk", "cut", "diff", "echo", "jq", "npm", "npx", "rg", "sed", "sort", "tr", "uniq", "xargs"];
 
-test("AC5: the gh-admin-msft agent has its dependencies installed before it starts and the text tools of its validators, the lab's audit agent has sed and cut, the cost oracle's agent has python3 for its pytest suite, and no other project asks for any of them", () => {
+test("AC5: the gh-admin-msft and portfolio agents install dependencies and carry their sandbox tools, the lab's audit agent has sed and cut, the cost oracle's agent has python3, and no other project asks for any of them", () => {
   assert.deepEqual(projectOf(manifest, "gh-admin-msft").driftAudit.agentSandbox, { installDependencies: true, bashCommands: GH_ADMIN_MSFT_BASH_COMMANDS });
   // run 43716421196 (issue #14): the allowlist refused the agent's sed and cut reads, and it gave up writing its audit report
   assert.deepEqual(projectOf(manifest, "copilot-lab").driftAudit.agentSandbox, { bashCommands: ["cut", "sed"] });
+  assert.deepEqual(projectOf(manifest, "portfolio").driftAudit.agentSandbox, { installDependencies: true, bashCommands: PORTFOLIO_BASH_COMMANDS });
   // the gate of the cost oracle runs `python3 -m pytest tests/ -v` once it has installed pytest (the sandbox of the agent cannot), and the instructions tell its agent to run it before it finishes when pytest is there
   assert.deepEqual(projectOf(manifest, "ai-cost-oracle").driftAudit.agentSandbox, { bashCommands: ["python3"] });
-  for (const project of manifest.projects.filter((candidate) => !["gh-admin-msft", "copilot-lab", "ai-cost-oracle"].includes(candidate.projectKey))) {
+  for (const project of manifest.projects.filter((candidate) => !["gh-admin-msft", "copilot-lab", "portfolio", "ai-cost-oracle"].includes(candidate.projectKey))) {
     assert.equal(project.driftAudit.agentSandbox, undefined, `${project.projectKey} asks for nothing extra`);
   }
 });
 
-test("AC5: each drift-enabled project has an https watchUrl, runnable verifyCommands and instructions", () => {
-  for (const key of ["gh-admin-msft", "copilot-lab", "self-improving-agents", "ai-cost-oracle"]) {
+test("AC5: each drift-enabled project has an https watchUrl, runnable verifyCommands, instructions, judgement-and-flag policy and opus model", () => {
+  for (const key of ["gh-admin-msft", "copilot-lab", "self-improving-agents", "portfolio", "ai-cost-oracle"]) {
     const audit = projectOf(manifest, key).driftAudit;
     assert.ok(audit.knowledgeSources.watchUrls.length >= 1, `${key} watchUrls`);
     for (const entry of audit.knowledgeSources.watchUrls) assert.equal(new URL(entry.url).protocol, "https:", `${key} ${entry.url}`);
     assert.ok(audit.verifyCommands.some((command) => command.trim() !== ""), `${key} verifyCommands`);
     assert.ok(audit.instructions.trim() !== "" || audit.instructionsFile !== null, `${key} instructions`);
+    assert.equal(audit.changePolicy, "judgement-and-flag", `${key} changePolicy`);
+    assert.equal(audit.model, "opus", `${key} model`);
+  }
+  assert.deepEqual(manifest.budgets, { maxAiCredits: 2000, maxDailyAiCredits: 10000, detectionMaxAiCredits: 1000 });
+  assert.deepEqual(manifest.protectedFilesExclude, ["README.md", "pyproject.toml"]);
+  for (const edge of manifest.dependencyEdges.filter((candidate) => candidate.mode === "ai-adaptation")) {
+    assert.equal(edge.model, "opus", `${edge.edgeId} AI edge pins opus`);
   }
 });
 

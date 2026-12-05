@@ -60,6 +60,19 @@ onboarding:
     - provenance.json
     - registry.yaml
 
+# Protected files excluded across drift and onboarding PRs (bare names accepted directly by gh-aw v1.2.2 aw.json).
+# package.json, package-lock.json, dot-folders (.github/, .claude-plugin/), CODEOWNERS, SECURITY.md and lock-file workflow guards remain hard-blocked.
+protectedFilesExclude:
+  - README.md
+  - pyproject.toml
+
+# Fleet-wide AI-credit guardrails for gh-aw v1.2.2 (per-run, daily per-workflow, and threat-detection ceilings).
+# detectionMaxAiCredits is sized for Opus while threat-detection inherits engine.model (separate detectionModel tracked for ai-sdlc-factory v0.3.1).
+budgets:
+  maxAiCredits: 2000
+  maxDailyAiCredits: 10000
+  detectionMaxAiCredits: 1000
+
 projects:
   - projectKey: gh-admin-msft
     repo: johnhain-msft/gh-admin-msft
@@ -70,7 +83,8 @@ projects:
       enabled: true
       schedule: "23 13 * * 1"
       upkeepStrategy: content-and-docs-sync
-      changePolicy: corrections-and-additions
+      changePolicy: judgement-and-flag
+      model: opus
       instructions: Keep the GitHub Enterprise Cloud administration labs, reference documents and presenter material current against the watched changelogs and documentation.
       instructionsFile: instructions/gh-admin-msft.md
       knowledgeSources:
@@ -148,8 +162,9 @@ projects:
       enabled: true
       schedule: "41 5 * * 0"
       upkeepStrategy: content-and-docs-sync
-      changePolicy: corrections-and-additions
-      instructions: Audit the lab content registry and the lab content against the watched sources and propose only safe, mechanical updates.
+      changePolicy: judgement-and-flag
+      model: opus
+      instructions: Audit the lab content registry and the lab content against the watched sources and propose substantive, source-backed updates across the registry and labs.
       instructionsFile: instructions/copilot-lab.md
       knowledgeSources:
         watchUrls:
@@ -213,10 +228,11 @@ projects:
     deconflictWorkflowIds: []
     driftAudit:
       enabled: true
-      schedule: "11 6 1 * *"
-      upkeepStrategy: code-quality-and-improvement-scan
-      changePolicy: corrections-only
-      instructions: Evaluate the lab's agents, skills and prompts for drift and propose only mechanical fixes with a self-improvement report.
+      schedule: "11 6 * * 3"
+      upkeepStrategy: custom
+      changePolicy: judgement-and-flag
+      model: opus
+      instructions: Evaluate the lab's agents, skills and prompts for drift, update non-protected files directly, and deliver exact ready-to-apply diffs for protected .github/ agent, skill and prompt files in the self-improvement report and pull request body.
       instructionsFile: instructions/self-improving-agents.md
       knowledgeSources:
         watchUrls:
@@ -243,13 +259,32 @@ projects:
               - -y
               - "@upstash/context7-mcp@latest"
       buildCommands: []
+      # Map custom -> self-improve so this workflow still distinguishes self-improvement PRs from the lab's weekly-audit PRs
+      # while avoiding the vendored wwwroot/Scripts/ jQuery noise from scan-code-quality.mjs.
+      dedupe:
+        upkeeps:
+          - id: weekly-audit
+            branchPrefixes:
+              - automation/weekly-audit-
+              - sdlc/weekly-audit-
+            labels:
+              - content-audit
+          - id: self-improve
+            branchPrefixes:
+              - automation/self-improve-
+              - sdlc/self-improve-
+            labels:
+              - self-improving-agents
+        strategyUpkeep:
+          content-and-docs-sync: weekly-audit
+          custom: self-improve
       # The same validator, staged and compared in the same way (this project runs it with --self-improve).
       stagedScripts:
         - scripts/validate-copilot-lab-audit.mjs
       verifyCommands:
         - ( set -euo pipefail; copy="${RUNNER_TEMP:?RUNNER_TEMP is not set}/gh-aw/sdlc-validator"; cmp -s "$copy/scripts/validate-copilot-lab-audit.mjs" "$GITHUB_WORKSPACE/scripts/validate-copilot-lab-audit.mjs" || { echo "scripts/validate-copilot-lab-audit.mjs is not the copy that prepare-run made before the agent started" >&2; exit 1; }; cmp -s "$copy/<factory-dir>/package.json" <factory>/package.json || { echo "<factory-dir>/package.json is not the copy that prepare-run made before the agent started" >&2; exit 1; }; diff -rq "$copy/<factory-dir>/src/drift/lib" <factory>/src/drift/lib >&2 || { echo "<factory-dir>/src/drift/lib is not the copy that prepare-run made before the agent started" >&2; exit 1; }; ! test -e "$GITHUB_WORKSPACE/scripts/node_modules" || { echo "scripts/node_modules is not the copy that prepare-run made before the agent started" >&2; exit 1; }; node "$copy/scripts/validate-copilot-lab-audit.mjs" --self-improve )
         - ( set -euo pipefail; for f in tests/content-currency/registry-consumed.test.ts tests/lab-structure/lab10-contract.test.ts tests/workshop/time-budget.test.ts; do test -f "$f" || { echo "missing required test file $f" >&2; exit 1; }; done; GH_DATA_DIR="$(mktemp -d)"; export GH_DATA_DIR; XDG_DATA_HOME="$GH_DATA_DIR"; export XDG_DATA_HOME; gh extension install github/gh-aw --pin v0.86.2; npm ci; npm test )
-      draft: true
+      draft: false
       reviewers: []
 
   - projectKey: pipeline-showcase
@@ -300,19 +335,93 @@ projects:
     deconflictInRepoSchedules: none
     deconflictWorkflowIds: []
     driftAudit:
-      enabled: false
-      schedule: "0 6 * * 1"
-      upkeepStrategy: content-and-docs-sync
-      instructions: ""
-      instructionsFile: null
+      enabled: true
+      schedule: "29 8 * * 4"
+      upkeepStrategy: dependency-and-pattern-modernization
+      changePolicy: judgement-and-flag
+      model: opus
+      instructions: Modernize dependencies, eliminate split-major drift and deprecated packages, and adopt current TypeScript, React, Fastify, Vite, Vitest and Playwright patterns across the portfolio and hosted Lab Studio.
+      instructionsFile: instructions/portfolio.md
       knowledgeSources:
-        watchUrls: []
-        packageManifests: []
-        mcpServers: {}
+        watchUrls:
+          - url: https://github.com/vitejs/vite/releases
+            label: Vite releases
+            kind: release-notes
+          - url: https://github.com/fastify/fastify/releases
+            label: Fastify releases
+            kind: release-notes
+          - url: https://github.com/vitest-dev/vitest/releases
+            label: Vitest releases
+            kind: release-notes
+          - url: https://github.com/microsoft/playwright/releases
+            label: Playwright releases
+            kind: release-notes
+          - url: https://github.com/github/copilot-sdk/releases
+            label: GitHub Copilot SDK releases
+            kind: release-notes
+          - url: https://github.com/microsoft/TypeScript/releases
+            label: TypeScript releases
+            kind: release-notes
+        packageManifests:
+          - package.json
+          - apps/lab-studio/package.json
+          - apps/lab-studio/server/package.json
+          - apps/lab-studio/client/package.json
+        mcpServers:
+          microsoft-learn:
+            type: http
+            url: https://learn.microsoft.com/api/mcp
+          context7:
+            command: npx
+            args:
+              - -y
+              - "@upstash/context7-mcp@latest"
       buildCommands: []
-      verifyCommands: []
+      # Keep cascade PRs (sdlc/cascade-*) distinct from portfolio dependency modernization PRs so open cascade PRs never block modernization upkeep.
+      dedupe:
+        upkeeps:
+          - id: cascade
+            branchPrefixes:
+              - sdlc/cascade-
+            labels:
+              - sdlc-cascade
+          - id: dependency-modernization
+            branchPrefixes:
+              - automation/modernize-
+              - sdlc/modernize-
+            labels:
+              - dependency-modernization
+        strategyUpkeep:
+          dependency-and-pattern-modernization: dependency-modernization
+      verifyCommands:
+        - npm ci --include=dev
+        - npm ci --include=dev --prefix apps/lab-studio
+        - npm run build
+        - STUDIO_ORIGIN=https://studio.example.com npm run build:catalog
+        - npm run typecheck
+        - npm run lint
+        - npm test
+        - npm run test:studio
+        - npx playwright install --with-deps msedge && npx playwright test tests/browser/sites.spec.ts
       draft: false
-      reviewers: []
+      reviewers:
+        - johnhain-msft
+      agentSandbox:
+        installDependencies: true
+        bashCommands:
+          - awk
+          - cut
+          - diff
+          - echo
+          - jq
+          - npm
+          - npx
+          - rg
+          - sed
+          - sort
+          - tr
+          - uniq
+          - xargs
 
   # The orchestrator as an upstream: the ai-sdlc edge below cascades this repository's briefing, specifications and manifest into the portfolio.
   # It has no drift audit of its own, so the reconciler renders no drift workflow for it.
@@ -348,7 +457,8 @@ projects:
       enabled: true
       schedule: "37 7 * * 2"
       upkeepStrategy: content-and-docs-sync
-      changePolicy: corrections-and-additions
+      changePolicy: judgement-and-flag
+      model: opus
       instructions: Keep the Claude model pricing table, Copilot CLI telemetry schema, plugin manifests and documentation current against watched Anthropic and GitHub Copilot sources.
       instructionsFile: instructions/ai-cost-oracle.md
       knowledgeSources:
@@ -445,6 +555,7 @@ dependencyEdges:
     initialBaselineSha: 2108ac9a1e9eff96e97b500117b0de4a546768c3
     downstreamRepo: johnhain-msft/portfolio
     mode: ai-adaptation
+    model: opus
     schedule: "17 */6 * * *"
     onCommitOnlyAdvance: noop
     stateVariable: SDLC_SYNC_STATE_COPILOT_LAB
@@ -770,6 +881,7 @@ dependencyEdges:
     initialBaselineSha: c00b58a9fea6cbbbe9b1ac8f52c3632aafc32b46
     downstreamRepo: johnhain-msft/portfolio
     mode: ai-adaptation
+    model: opus
     schedule: "17 */6 * * *"
     onCommitOnlyAdvance: noop
     stateVariable: SDLC_SYNC_STATE_PIPELINE_SHOWCASE

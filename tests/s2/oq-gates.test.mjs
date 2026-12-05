@@ -122,7 +122,9 @@ test("OQ34", (t) => {
 
 test("OQ35", (t) => {
   gate("OQ35", t);
-  for (const key of DRIFT_KEYS) assert.deepEqual(driftWorkflow(key).frontmatter["safe-outputs"]["threat-detection"], { "continue-on-error": false }, `AC2: ${key} renders the configuration`);
+  const detectionBudget = presetManifest().budgets?.detectionMaxAiCredits;
+  const expectedThreatDetection = detectionBudget === undefined ? { "continue-on-error": false } : { "continue-on-error": false, "max-ai-credits": detectionBudget };
+  for (const key of DRIFT_KEYS) assert.deepEqual(driftWorkflow(key).frontmatter["safe-outputs"]["threat-detection"], expectedThreatDetection, `AC2: ${key} renders the configuration`);
   const outcomes = [["gh-aw", "threat", "detected"].join("-"), ["gh-aw", "threat", "engine", "error"].join("-"), ["Threat detection", "engine error"].join(" "), ["agentic", "threat", "detected"].join(" "), "[!" + "CAUTION]"];
   for (const { file, text } of SUITE_CODE()) for (const outcome of outcomes) assert.equal(text.includes(outcome), false, `${file} asserts a detection outcome: ${outcome}`);
   for (const file of [engineFile("src", "snapshot-watch-sources.mjs"), instanceScript("validate-copilot-lab-audit.mjs"), ...engineSurface("src", "drift")]) {

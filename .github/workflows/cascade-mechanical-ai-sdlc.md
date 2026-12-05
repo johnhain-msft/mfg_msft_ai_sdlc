@@ -35,6 +35,8 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+max-ai-credits: 2000
+max-daily-ai-credits: 10000
 engine:
   id: copilot
   env:
@@ -172,6 +174,7 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
+    max-ai-credits: 1000
   create-pull-request:
     target-repo: johnhain-msft/portfolio
     title-prefix: "chore(cascade): "
