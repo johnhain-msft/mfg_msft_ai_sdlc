@@ -438,7 +438,7 @@ for (const key of ["copilot-lab", "self-improving-agents"]) {
     const handler = driftWorkflow(key).frontmatter["safe-outputs"]["create-pull-request"];
     assert.equal(handler["exclude-lock-yml"], true);
     assert.equal(handler["protected-files"].policy, "blocked");
-    assert.deepEqual(handler["protected-files"].exclude, ["README.md", "package-lock.json", "package.json", "pyproject.toml"]);
+    assert.deepEqual(handler["protected-files"].exclude, ["README.md", "pyproject.toml"]);
     for (const entry of handler["protected-files"].exclude) assert.equal(/\.github\/workflows/.test(entry), false, entry);
     assert.equal("allow-workflows" in handler, false);
   });

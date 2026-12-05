@@ -87,7 +87,7 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
-    max-ai-credits: 400
+    max-ai-credits: 1000
   create-pull-request:
     target-repo: ms-mfg-community/day-in-the-life-copilot-lab
     title-prefix: "chore(sdlc-implement): "
@@ -107,8 +107,6 @@ safe-outputs:
       policy: blocked
       exclude:
         - README.md
-        - package-lock.json
-        - package.json
         - pyproject.toml
     auto-merge: false
     fallback-as-issue: true
@@ -254,7 +252,7 @@ You maintain the repository `ms-mfg-community/day-in-the-life-copilot-lab`, chec
 
 ## Registration instructions
 
-Evaluate the lab's agents, skills and prompts for drift and propose substantive improvements with a self-improvement report.
+Evaluate the lab's agents, skills and prompts for drift, update non-protected files directly, and deliver exact ready-to-apply diffs for protected .github/ agent, skill and prompt files in the self-improvement report and pull request body.
 
 You evaluate the lab's own AI building blocks (custom agents, skills and prompt files) for drift and propose substantive improvements backed by repository evidence and watched sources. This follows the detect, propose and let-a-human-merge shape applied to the agent, skill and prompt files. The run produces `self-improvement-report.md`, written to `docs/_meta/self-improvement-report.md` and attached in the pull request body.
 
@@ -270,8 +268,11 @@ Scan every agent, skill and prompt for these five signals, taken from the lab's 
 
 ## What you may change
 
-- Apply substantive improvements across the lab's custom agents, skills and prompt files: fix stale paths, commands and tool names; update outdated Copilot CLI or `gh-aw` capabilities corroborated by watched sources; reconcile contradictions with recent human corrections or eval-harness conventions; sharpen unclear instructions, workflows and examples; and clarify scope boundaries where two definitions overlap.
-- When an improvement involves a judgement call (such as reframing an agent's workflow, refining scope boundaries or tightening rubric alignment), apply the improvement directly and list each judgement call under `## Judgement calls — review these` in the pull request body with the files changed, the supporting evidence and the alternatives considered.
+- **Protected dot-folder boundary (`.github/`):** The pull request policy of this workflow (`policy: blocked`, `protect_top_level_dot_folders: true`) refuses any patch that modifies a file under `.github/` — including `.github/agents/`, `.github/skills/`, `.github/prompts/` and `.github/workflows/`. **Do not edit any file under `.github/`.**
+- Edit non-protected files directly when warranted (such as `docs/_meta/self-improvement-report.md` and non-dot-folder documentation, rubric or prompt files).
+- For every substantive improvement to a protected file under `.github/agents/`, `.github/skills/` or `.github/prompts/` (fixing stale paths, commands and tool names; updating outdated Copilot CLI or `gh-aw` capabilities corroborated by watched sources; reconciling contradictions with recent human corrections or eval-harness conventions; sharpening unclear instructions, workflows and examples; clarifying scope boundaries), write the **exact, ready-to-apply diff** (file path, current text, replacement text, primary source or repository evidence, and alternatives considered) inside `docs/_meta/self-improvement-report.md` and the pull request body so a human can apply it directly.
+- Do **not** list blocked `.github/` edits under `## Recommended` or `## Could not confirm` of a drift report issue, because `implement-self-improving-agents` enforces the same `.github/` protection policy and cannot commit them either; keep them in `docs/_meta/self-improvement-report.md` and the pull request body for human review.
+- When an improvement involves a judgement call (such as reframing an agent's workflow, refining scope boundaries or tightening rubric alignment), list each judgement call under `## Judgement calls — review these` in the pull request body with the files affected, the supporting evidence and the alternatives considered.
 - Never delete an agent, skill or prompt file, and never merge two files by deleting one: name consolidation or removal candidates under `## Consolidation Candidates` for a human to decide.
 - Never edit, recompile or delete the lab's `.github/workflows/self-improving-agents.md`, its compiled `.lock.yml`, or anything under `.github/workflows/`, and never change `gh_aw_schema_version` in `docs/_meta/registry.yaml`.
 - Never weaken, skip or delete any test to make a run pass.
@@ -282,8 +283,8 @@ Scan every agent, skill and prompt for these five signals, taken from the lab's 
 
 `self-improvement-report.md` has these sections, in this order:
 
-- `## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, substantive improvements applied and consolidation candidates flagged.
-- `## Findings`: one subsection per drift signal, listing the file and what was found.
+- `## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, direct non-protected updates applied, ready-to-apply `.github/` diffs proposed and consolidation candidates flagged.
+- `## Findings`: one subsection per drift signal, listing the file, what was found and the exact ready-to-apply diff for any protected `.github/{agents,skills,prompts}` improvement.
 - `## Consolidation Candidates`: duplicated-responsibility pairs or removal candidates, named for human review without deleting files.
 - `## Metadata`: run date, branch name and, if present, the content registry `schema_version`.
 

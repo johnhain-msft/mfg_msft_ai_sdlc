@@ -123,7 +123,7 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
-    max-ai-credits: 400
+    max-ai-credits: 1000
   create-pull-request:
     target-repo: johnhain-msft/portfolio
     title-prefix: "chore(sdlc-drift): "
@@ -145,8 +145,6 @@ safe-outputs:
       policy: blocked
       exclude:
         - README.md
-        - package-lock.json
-        - package.json
         - pyproject.toml
     auto-merge: false
     fallback-as-issue: true
@@ -340,19 +338,20 @@ You modernize dependencies, eliminate split-major drift and deprecated packages,
    - Tighten TypeScript types, resolve lint or configuration debt, eliminate dead code or duplicate helpers, and align workspace patterns across root and `apps/lab-studio`.
    - Add or update unit tests in `tests/` or `apps/lab-studio/server/tests/` for every behavior or pattern change you introduce.
    - Document every judgement call under `## Judgement calls — review these` in the pull request body, naming the files changed, the supporting source and the alternatives considered.
-4. Handle dependency version upgrades cleanly with respect to the offline sandbox:
-   - This sandbox has no route to `registry.npmjs.org`, so `npm install` cannot fetch tarballs or regenerate `package-lock.json` or `apps/lab-studio/package-lock.json` inside the sandbox, and the post-agent verification gate runs `npm ci --include=dev` in both the root checkout and `apps/lab-studio`.
-   - Do not bump a package version in any `package.json` if doing so makes `package-lock.json` or `apps/lab-studio/package-lock.json` fail `npm ci`.
-   - For every split-major alignment (for example `vite` or `@types/node` across root and `apps/lab-studio`), deprecated transitive package remediation, or dependency bump that requires lockfile regeneration, complete the breaking-change and API-compatibility audit using `context7` and the release notes, apply any backward-compatible preparation refactors directly in code, and record an actionable upgrade checklist (manifest path, current and target versions, breaking-change notes, source URL and exact `npm install` command) in the drift report and pull request body.
+4. Handle dependency version upgrades cleanly with respect to the protected files policy and offline sandbox:
+   - `package.json` and `package-lock.json` are protected by the pull request policy (`policy: blocked`), and this sandbox has no route to `registry.npmjs.org` so `npm install` cannot fetch tarballs or regenerate lockfiles inside the sandbox (while the post-agent verification gate runs `npm ci --include=dev` in both the root checkout and `apps/lab-studio`).
+   - **Do not edit any `package.json` or `package-lock.json` file.**
+   - For every split-major alignment (for example `vite` or `@types/node` across root and `apps/lab-studio`), deprecated transitive package remediation, or dependency bump that requires `npm install` lockfile regeneration, complete the breaking-change and API-compatibility audit using `context7` and the release notes, apply any backward-compatible code or config preparation refactors directly, and record an actionable upgrade checklist (manifest path, current and target versions, breaking-change notes, source URL and exact `npm install` command) under `## Manual Lockfile Upgrades (Actionable Checklist)` in the pull request body (or under `## Summary` / `## Limitations` of a drift report).
+   - **Never list lockfile-bound dependency version bumps under `## Recommended` or `## Could not confirm` of a drift report issue**, because `implement-portfolio` shares the same offline sandbox and `package.json`/`package-lock.json` protection policy and cannot regenerate lockfiles either. Reserve `## Recommended` strictly for code, config, test and documentation modernizations that `implement-portfolio` can apply and verify directly.
 5. Verify inside the sandbox before finishing. Root `node_modules` are pre-installed (`npm ci --ignore-scripts`); `apps/lab-studio/node_modules` are installed by the post-agent verification gate. Run `npx tsc --noEmit`, `npm run lint`, and `npm test` in the root checkout, fix any failure you introduced, and quote exact pass/fail counts in the pull request body.
-6. Write a structured change summary for the pull request body: each change, the primary source URL that supports it, the sandbox checks executed, any dependency-upgrade plans requiring lockfile regeneration, a `## Judgement calls — review these` section when applicable, and anything you could not confirm.
+6. Write a structured change summary for the pull request body: each change, the primary source URL that supports it, the sandbox checks executed, `## Manual Lockfile Upgrades (Actionable Checklist)` for any dependency upgrades requiring lockfile regeneration, a `## Judgement calls — review these` section when applicable, and anything you could not confirm.
 
 ## Limits
 
+- Never edit `package.json` or `package-lock.json` (protected by `policy: blocked` and required to stay in sync for `npm ci`).
 - Never edit cascade-owned generated directories (`public/ghec-admin/**`, `public/github-intermediate/**`, `public/ai-sdlc/**`, `public/ai-cost-oracle/**`, `public/workshop/**`, `public/pipeline-showcase/**`) or cascade provenance files (`public/*/source.json`, `experiences/copilot-workshop/source-inputs.json`, `experiences/copilot-workshop/provenance.json`, `experiences/pipeline-showcase/content/provenance.json`, `apps/lab-studio/lab-sources.json`).
 - Never edit `.github/workflows/`, `CODEOWNERS`, `SECURITY.md`, or other protected dotfiles and security configurations.
 - Never weaken, skip or delete security, authentication, runtime or sandbox isolation tests (`tests/auth.test.ts`, `tests/runtime.test.ts`, `apps/lab-studio/server/tests/sandbox.test.ts`, `apps/lab-studio/server/tests/command-skills.test.ts`, `apps/lab-studio/server/tests/verify-commands.test.ts`) or relax `hosted.ts`, `sandbox.ts` or `copilot-bridge.ts` security boundaries.
-- Never open a pull request that leaves `package.json` and `package-lock.json` out of sync for `npm ci`.
 - Name the working branch `modernize-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself.
 - Propose all updates through the pull request safe output for human review; never merge.
 - When nothing needs to change, record that outcome and do not open a pull request.

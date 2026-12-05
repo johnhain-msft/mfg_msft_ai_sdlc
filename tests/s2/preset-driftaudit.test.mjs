@@ -170,13 +170,14 @@ test("AC40: portfolio uses dependency-and-pattern-modernization with judgement-a
   }
   assert.ok(instructions.includes("`modernize-YYYY-MM-DD`"));
   assert.ok(instructions.includes("cascade-owned generated directories"));
-  assert.ok(instructions.includes("out of sync for `npm ci`"));
+  assert.ok(instructions.includes("Do not edit any `package.json` or `package-lock.json` file."));
+  assert.ok(instructions.includes("Never list lockfile-bound dependency version bumps under `## Recommended`"));
 });
 
 test("AC17: the instructions of the cost oracle distinguish unlocked files (README.md, pyproject.toml) from files its pull request policy keeps blocked", () => {
   const instructions = readText(abs("instructions", "ai-cost-oracle.md"));
   // the policy that the renderer writes, and the list of protected files that the compiler turns it into
-  const expectedExclude = ["README.md", "package-lock.json", "package.json", "pyproject.toml"];
+  const expectedExclude = ["README.md", "pyproject.toml"];
   assert.deepEqual(driftWorkflow("ai-cost-oracle").frontmatter["safe-outputs"]["create-pull-request"]["protected-files"], { policy: "blocked", exclude: expectedExclude });
   const configs = driftLock("ai-cost-oracle").workflow.jobs.safe_outputs.steps.filter((step) => Object.hasOwn(step.env ?? {}, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"));
   assert.equal(configs.length, 1, "one effective safe-output configuration");
@@ -188,8 +189,10 @@ test("AC17: the instructions of the cost oracle distinguish unlocked files (READ
     assert.equal(handler.protected_files.includes(unlocked), false, `${unlocked} is excluded from protected_files`);
     assert.ok(instructions.includes(`\`${unlocked}\``), `the instructions name ${unlocked}`);
   }
-  for (const file of ["CODEOWNERS", "AGENTS.md", "DESIGN.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"]) {
+  for (const file of ["package.json", "package-lock.json", "CODEOWNERS", "AGENTS.md", "DESIGN.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"]) {
     assert.ok(handler.protected_files.includes(file), `${file} remains a protected file of the compiled policy`);
+  }
+  for (const file of ["CODEOWNERS", "AGENTS.md", "DESIGN.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"]) {
     assert.ok(instructions.includes(`\`${file}\``), `the instructions name ${file}`);
   }
   for (const folder of [".claude-plugin/", ".github/"]) assert.ok(instructions.includes(`\`${folder}\``), `the instructions name ${folder}`);

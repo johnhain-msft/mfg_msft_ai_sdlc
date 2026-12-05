@@ -61,18 +61,17 @@ onboarding:
     - registry.yaml
 
 # Protected files excluded across drift and onboarding PRs (bare names accepted directly by gh-aw v1.2.2 aw.json).
-# Dot-folders (.github/, .claude-plugin/), CODEOWNERS, SECURITY.md and lock-file workflow guards remain hard-blocked.
+# package.json, package-lock.json, dot-folders (.github/, .claude-plugin/), CODEOWNERS, SECURITY.md and lock-file workflow guards remain hard-blocked.
 protectedFilesExclude:
   - README.md
-  - package.json
-  - package-lock.json
   - pyproject.toml
 
 # Fleet-wide AI-credit guardrails for gh-aw v1.2.2 (per-run, daily per-workflow, and threat-detection ceilings).
+# detectionMaxAiCredits is sized for Opus while threat-detection inherits engine.model (separate detectionModel tracked for ai-sdlc-factory v0.3.1).
 budgets:
   maxAiCredits: 2000
   maxDailyAiCredits: 10000
-  detectionMaxAiCredits: 400
+  detectionMaxAiCredits: 1000
 
 projects:
   - projectKey: gh-admin-msft
@@ -233,7 +232,7 @@ projects:
       upkeepStrategy: custom
       changePolicy: judgement-and-flag
       model: opus
-      instructions: Evaluate the lab's agents, skills and prompts for drift and propose substantive improvements with a self-improvement report.
+      instructions: Evaluate the lab's agents, skills and prompts for drift, update non-protected files directly, and deliver exact ready-to-apply diffs for protected .github/ agent, skill and prompt files in the self-improvement report and pull request body.
       instructionsFile: instructions/self-improving-agents.md
       knowledgeSources:
         watchUrls:

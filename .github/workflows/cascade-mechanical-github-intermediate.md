@@ -174,7 +174,7 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
-    max-ai-credits: 400
+    max-ai-credits: 1000
   create-pull-request:
     target-repo: johnhain-msft/portfolio
     title-prefix: "chore(cascade): "

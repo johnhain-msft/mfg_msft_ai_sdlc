@@ -93,8 +93,8 @@ test("AC5: each drift-enabled project has an https watchUrl, runnable verifyComm
     assert.equal(audit.changePolicy, "judgement-and-flag", `${key} changePolicy`);
     assert.equal(audit.model, "opus", `${key} model`);
   }
-  assert.deepEqual(manifest.budgets, { maxAiCredits: 2000, maxDailyAiCredits: 10000, detectionMaxAiCredits: 400 });
-  assert.deepEqual(manifest.protectedFilesExclude, ["README.md", "package.json", "package-lock.json", "pyproject.toml"]);
+  assert.deepEqual(manifest.budgets, { maxAiCredits: 2000, maxDailyAiCredits: 10000, detectionMaxAiCredits: 1000 });
+  assert.deepEqual(manifest.protectedFilesExclude, ["README.md", "pyproject.toml"]);
   for (const edge of manifest.dependencyEdges.filter((candidate) => candidate.mode === "ai-adaptation")) {
     assert.equal(edge.model, "opus", `${edge.edgeId} AI edge pins opus`);
   }

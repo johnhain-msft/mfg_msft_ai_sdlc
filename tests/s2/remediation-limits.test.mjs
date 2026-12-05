@@ -36,9 +36,12 @@ test("AC17: copilot-lab.md enables substantive registry and lab updates while ke
   assert.ok(all.includes("Never weaken, skip or delete any test to make a run pass."));
 });
 
-test("AC17: self-improving-agents.md enables substantive agent/skill/prompt improvements while forbidding deletions, workflow edits and gh_aw_schema_version edits", () => {
+test("AC17: self-improving-agents.md respects the .github/ protected dot-folder boundary, delivers ready-to-apply diffs without routing .github/ edits to Recommended, and forbids deletions/workflow/schema edits", () => {
   const all = improving();
-  assert.ok(all.some((sentence) => sentence.startsWith("Apply substantive improvements across the lab's custom agents, skills and prompt files:")));
+  assert.ok(all.some((sentence) => sentence.includes("protect_top_level_dot_folders: true") && sentence.includes(".github/agents/")));
+  assert.ok(all.some((sentence) => sentence.includes("Do not edit any file under `.github/`.")));
+  assert.ok(all.some((sentence) => sentence.includes("exact, ready-to-apply diff") && sentence.includes("`.github/skills/`")));
+  assert.ok(all.some((sentence) => sentence.includes("Do **not** list blocked `.github/` edits under `## Recommended`")));
   assert.ok(all.some((sentence) => sentence.includes("`## Judgement calls — review these`")));
   assert.ok(all.some((sentence) => sentence.startsWith("Never delete an agent, skill or prompt file")));
   assert.ok(all.some((sentence) => sentence.includes("`.github/workflows/self-improving-agents.md`") && sentence.includes("`gh_aw_schema_version`")));
@@ -55,17 +58,18 @@ test("AC17: ai-cost-oracle.md enables substantive updates while preserving retir
   assert.ok(all.some((sentence) => /^Do not edit `install\.sh` or `assets\/`, and never weaken, skip or delete a test to make a run pass\.$/.test(sentence)));
 });
 
-test("AC17: portfolio.md enables substantive code/pattern modernization while protecting cascade-owned outputs, lockfile npm-ci integrity and security/sandbox tests", () => {
+test("AC17: portfolio.md enables substantive code/pattern modernization while keeping package.json/package-lock.json blocked, routing lockfile upgrades out of Recommended, and protecting cascade outputs and security tests", () => {
   const all = portfolio();
+  assert.ok(all.some((sentence) => sentence.startsWith("Never edit `package.json` or `package-lock.json`")));
+  assert.ok(all.some((sentence) => sentence.includes("Never list lockfile-bound dependency version bumps under `## Recommended`")));
   assert.ok(all.some((sentence) => sentence.startsWith("Never edit cascade-owned generated directories")));
-  assert.ok(all.some((sentence) => sentence.includes("Never open a pull request that leaves `package.json` and `package-lock.json` out of sync for `npm ci`.")));
   assert.ok(all.some((sentence) => sentence.startsWith("Never edit `.github/workflows/`")));
   assert.ok(all.some((sentence) => sentence.startsWith("Never weaken, skip or delete security, authentication, runtime or sandbox isolation tests")));
 });
 
 test("AC17: the substantive bounds and safety invariants reach the rendered prompts of all drift workflows, and the draft and reviewers fields carry the rest of the policy", () => {
   assert.ok(driftWorkflow("copilot-lab").body.includes("Apply corroborated, substantive updates to `docs/_meta/registry.yaml`"));
-  assert.ok(driftWorkflow("self-improving-agents").body.includes("Apply substantive improvements across the lab's custom agents, skills and prompt files:"));
+  assert.ok(driftWorkflow("self-improving-agents").body.includes("**Do not edit any file under `.github/`.**"));
   assert.ok(driftWorkflow("ai-cost-oracle").body.includes("Never remove a model: older transcripts and session stores still name retired ones."));
   assert.ok(driftWorkflow("portfolio").body.includes("Never edit cascade-owned generated directories"));
   for (const key of DRIFT_KEYS) assert.equal(driftWorkflow(key).frontmatter["safe-outputs"]["create-pull-request"].draft, false, key);

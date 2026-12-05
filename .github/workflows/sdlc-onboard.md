@@ -108,7 +108,7 @@ safe-outputs:
     private-key: ${{ secrets.APP_PRIVATE_KEY }}
   threat-detection:
     continue-on-error: false
-    max-ai-credits: 400
+    max-ai-credits: 1000
   create-pull-request:
     title-prefix: "chore(onboard): "
     labels:
@@ -126,8 +126,6 @@ safe-outputs:
       policy: blocked
       exclude:
         - README.md
-        - package-lock.json
-        - package.json
         - pyproject.toml
     auto-merge: false
     fallback-as-issue: true

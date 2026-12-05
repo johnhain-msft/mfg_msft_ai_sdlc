@@ -893,7 +893,7 @@ test("changePolicy explorer: each policy files the three findings under Recommen
   assert.deepEqual(items("recommended"), ["Correction", "Addition", "Judgement call"]); assert.deepEqual(items("pr"), ["Correction", "Addition"]);
   assert.equal(human.classList.contains("is-omitted"), true); assert.ok(human.textContent.includes("Omitted when empty"), "an empty For a human is shown as omitted");
   assert.equal(flag.hidden, false); assert.ok(flag.textContent.includes("## Judgement calls — review these")); assert.deepEqual(items("flag"), ["Judgement call"]);
-  assert.equal(box.querySelector("[data-uk-used]").textContent, "5 active · drift-off");
+  assert.equal(box.querySelector("[data-uk-used]").textContent, "Active: 5 repos · declared (drift-off): ai-sdlc");
   assert.ok(visibleWords(slide) <= 70, `${visibleWords(slide)} words`);
   const key = h.key("Enter", box.querySelector('[data-policy="corrections-only"]'));
   assert.equal(key.defaultPrevented, false, "a focused policy button keeps its native Enter"); assert.equal(h.active(), h.data.slides[5].id, "Enter and Space never change slide from inside the explorer");
