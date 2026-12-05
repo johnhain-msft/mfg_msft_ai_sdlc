@@ -1,7 +1,7 @@
 // The permanent compatibility check of this repository (design G.8): what the pinned engine renders from sdlc.yaml is what is committed under .github/workflows.
 //
 // It is the check that the migration to the engine package was proved with, made standing. Bumping the engine without regenerating fails it, and regenerating shows the
-// difference in the pull request: the same render-and-compare as the proof, forever. To fix a failure here, run `npm run reconcile -- --request tests/fixtures/request.reference.json` (gh-aw >= 1.0.1; set SDLC_GH_AW_DATA_HOME
+// difference in the pull request: the same render-and-compare as the proof, forever. To fix a failure here, run `npm run reconcile -- --request tests/fixtures/request.reference.json` (gh-aw >= 1.2.2; set SDLC_GH_AW_DATA_HOME
 // to an isolated install of it on a machine whose global `gh aw` is older), review `git diff`, and commit sdlc.yaml, package.json, package-lock.json and .github/workflows together.
 //
 //   SDLC_REAL_GH_AW=1 npm test   also compiles the committed sources with the real gh-aw and compares the hashes of the committed locks.
@@ -48,16 +48,15 @@ function names(files, suffix) {
   return [...files.keys()].filter((file) => file.endsWith(suffix)).map((file) => path.posix.basename(file)).sort();
 }
 
-test("AC55: the committed aw.json is strict-only: the compiler that produced the committed locks, gh-aw v1.0.1, rejects protected_files", () => {
-  // The repository config schema of v1.0.1 has additionalProperties: false and no protected_files key (the v1.2.0
-  // pre-release has it), so the strict-only file is what that compiler accepts. A re-pin to a compiler that accepts the
-  // key changes this expectation together with AC55 and section 4 of the spec.
+test("AC55: the committed aw.json matches what the engine renders: gh-aw v1.2.2 accepts protected_files", () => {
+  // gh-aw v1.2.2 accepts protected_files in .github/workflows/aw.json, so the committed repository config carries
+  // strict: true and protected_files.exclude from sdlc.yaml with no strict-only fallback.
   const first = readText(abs(WORKFLOWS, "drift-gh-admin-msft.lock.yml")).split("\n")[0];
-  assert.ok(first.includes('"compiler_version":"v1.0.1"'), first);
-  assert.equal(readText(abs(AW)), '{\n  "strict": true\n}\n');
-  assert.deepEqual(readJson(abs(AW)), { strict: true });
-  // what the engine renders has the key, and the reconciler falls back to this file when the compiler refuses it
-  assert.deepEqual(JSON.parse(rendered.files.get(AW)), { strict: true, protected_files: { exclude: [] } });
+  assert.ok(first.includes('"compiler_version":"v1.2.2"'), first);
+  assert.equal(readText(abs(AW)), rendered.files.get(AW));
+  const exclude = [...new Set(presetManifest().protectedFilesExclude ?? [])].sort();
+  assert.deepEqual(readJson(abs(AW)), { strict: true, protected_files: { exclude } });
+  assert.deepEqual(JSON.parse(rendered.files.get(AW)), { strict: true, protected_files: { exclude } });
 });
 
 test("the lock pins the engine the way package.json names it, and every other resolved URL of the lock is the npm registry's", () => {
@@ -89,7 +88,7 @@ function ghAwEnvironment(source) {
   return env;
 }
 
-test("SDLC_REAL_GH_AW=1: the committed locks are what the real gh-aw compiles from the committed sources (the hashes of their metadata match a fresh compile)", { skip: process.env.SDLC_REAL_GH_AW !== "1" && "set SDLC_REAL_GH_AW=1 to run the real gh-aw (>= 1.0.1)", timeout: 15 * 60 * 1000 }, () => {
+test("SDLC_REAL_GH_AW=1: the committed locks are what the real gh-aw compiles from the committed sources (the hashes of their metadata match a fresh compile)", { skip: process.env.SDLC_REAL_GH_AW !== "1" && "set SDLC_REAL_GH_AW=1 to run the real gh-aw (>= 1.2.2)", timeout: 15 * 60 * 1000 }, () => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-parity-"));
   try {
     const workflows = path.join(scratch, ".github", "workflows");

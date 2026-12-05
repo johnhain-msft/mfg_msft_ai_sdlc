@@ -269,6 +269,111 @@ jobs:
           CORRELATION_ID: ${{ inputs.correlation_id }}
           UPSTREAM_ETAG: ${{ inputs.upstream_etag }}
         run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/update-poll-state.mjs" --slug GITHUB_INTERMEDIATE --branch sdlc/cascade-github-intermediate --provenance-file public/github-intermediate/source.json --base-sha "$BASE_SHA" --head-sha "$AGENT_HEAD_SHA" --target-sha "$UPSTREAM_SHA" --etag "$UPSTREAM_ETAG"
+      - name: Record cascade failure (zero-install fallback)
+        if: failure() && inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_ID: cascade-mechanical-github-intermediate
+          DOWNSTREAM_REPO: johnhain-msft/portfolio
+          UPSTREAM_SHA: ${{ inputs.upstream_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |-
+          set -euo pipefail
+          label="sdlc-gate-failure"
+          subject="${DOWNSTREAM_REPO}"
+          title="[sdlc-failure] ${WORKFLOW_ID} (${subject})"
+          now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          shape='^[A-Za-z0-9][A-Za-z0-9._:/+=-]{0,127}$'
+          correlation="${CORRELATION_ID:-}"
+          if ! [[ "$correlation" =~ $shape ]]; then correlation="run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-1}"; fi
+          existing=""
+          page=1
+          while [ "$page" -le 100 ]; do
+            batch="$(gh api "repos/${GITHUB_REPOSITORY}/issues?state=open&labels=${label}&per_page=100&page=${page}")"
+            existing="$(jq -c --arg title "$title" '[.[] | select(.title == $title and (has("pull_request") | not))] | first // empty' <<<"$batch")"
+            if [ -n "$existing" ] || [ "$(jq 'length' <<<"$batch")" -lt 100 ]; then break; fi
+            page=$((page + 1))
+          done
+          if [ -z "$existing" ] && [ "$page" -gt 100 ]; then
+            echo "more than 10000 open issues carry the label ${label} and none is '${title}': no issue is opened, because it may be further down the list" >&2
+            exit 1
+          fi
+          history=""
+          count=0
+          if [ -n "$existing" ]; then
+            number="$(jq -r '.number' <<<"$existing")"
+            earlier="$(jq -r '.body // ""' <<<"$existing")"
+            # a run is recorded once: the script of the factory names it in the body of the issue that it opens, and in a comment of an issue that exists
+            names_run() {
+              local rest="$1"
+              while [ -n "$RUN_URL" ] && [[ "$rest" == *"$RUN_URL"* ]]; do
+                rest="${rest#*"$RUN_URL"}"
+                case "$rest" in [0-9]*) ;; *) return 0 ;; esac
+              done
+              return 1
+            }
+            if names_run "$earlier"; then echo "this run is already recorded in issue #${number}"; exit 0; fi
+            comment_total=0
+            comment_page=1
+            while [ "$comment_page" -le 100 ]; do
+              comments="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${number}/comments?per_page=100&page=${comment_page}")"
+              written="$(jq -r '.[] | .body // ""' <<<"$comments")"
+              size="$(jq 'length' <<<"$comments")"
+              if names_run "$written"; then echo "this run is already recorded in issue #${number}"; exit 0; fi
+              comment_total=$((comment_total + size))
+              if [ "$size" -lt 100 ]; then break; fi
+              comment_page=$((comment_page + 1))
+            done
+            history="$(printf '%s\n' "$earlier" | sed -n '/^## History$/,$p' | grep '^- ' | tail -n 19 || true)"
+            count="$(printf '%s\n' "$earlier" | sed -n 's/^| Occurrences | \([0-9][0-9]*\) |$/\1/p' | tail -n 1)"
+            if [ -z "$count" ]; then count="$(printf '%s\n' "$history" | grep -c '^- ' || true)"; fi
+          fi
+          occurrences=$((count + 1))
+          revision="not determined"
+          if [[ "${UPSTREAM_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then revision="\`${UPSTREAM_SHA}\`"; fi
+          entry="- ${now} — [run](${RUN_URL}) — correlation id \`${correlation}\` — upstream revision: ${revision}"
+          body="$(
+            printf '<!-- sdlc-failure:v1 workflow=%s subject=%s -->\n' "$WORKFLOW_ID" "$subject"
+            printf 'The `%s` workflow failed for `%s`. A job of it failed before the factory could record the failure, so the zero-install fallback did, with `gh` and `jq` alone; the run says why.\n\n' "$WORKFLOW_ID" "$subject"
+            printf '| | |\n|---|---|\n'
+            printf '| Workflow | `%s` |\n' "$WORKFLOW_ID"
+            printf '| Downstream repository | `%s` |\n' "$subject"
+            printf '| Upstream revision | %s |\n' "$revision"
+            printf '| Run | %s |\n' "$RUN_URL"
+            printf '| Correlation id | `%s` |\n' "$correlation"
+            printf '| Last failure | %s |\n' "$now"
+            printf '| Occurrences | %s |\n\n' "$occurrences"
+            printf '## History\n'
+            if [ -n "$history" ]; then printf '%s\n' "$history"; fi
+            printf '%s\n\n' "$entry"
+            printf 'A second failure of the same workflow on the same downstream repository updates this issue instead of opening another. Close it once the cause is fixed.\n'
+          )"
+          if [ -n "$existing" ] && { [ "$count" -eq 0 ] || [ "$comment_total" -gt 0 ]; }; then
+            # the body is not this step's to edit: it holds no count of earlier failures, so the script of the factory wrote it, or something else has been written to the issue since, so the
+            # count that this step keeps in the body would no longer be the count of the issue. The script records a later failure by a comment and leaves the body alone, and so does this step
+            comment="$(
+              printf 'Another failure was recorded for this issue. A job of the `%s` workflow failed before the factory could record it, so the zero-install fallback did, with `gh` and `jq` alone; the run says why.\n\n' "$WORKFLOW_ID"
+              printf '| | |\n|---|---|\n'
+              printf '| Workflow | `%s` |\n' "$WORKFLOW_ID"
+              printf '| Subject | `%s` |\n' "$subject"
+              printf '| Correlation id | `%s` |\n' "$correlation"
+              printf '| Target | %s |\n' "$revision"
+              printf '| Run | %s |\n' "$RUN_URL"
+              printf '| When | %s |\n' "$now"
+              printf '| Reason | `not determined (see the run)` |\n'
+            )"
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${number}/comments" -f body="$comment" >/dev/null
+            echo "commented on issue #${number}: ${title}"
+            exit 0
+          fi
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/${number}" -f body="$body" >/dev/null
+            echo "updated issue #${number}: ${title}"
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues" -f title="$title" -f body="$body" -f "labels[]=${label}" >/dev/null
+            echo "opened an issue: ${title}"
+          fi
   escalate_failure:
     needs:
       - agent
@@ -307,6 +412,111 @@ jobs:
           UPSTREAM_SHA: ${{ inputs.upstream_sha }}
           CORRELATION_ID: ${{ inputs.correlation_id }}
         run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/update-poll-state.mjs" --record-failure --slug GITHUB_INTERMEDIATE --target-sha "$UPSTREAM_SHA" --workflow-id cascade-mechanical-github-intermediate
+      - name: Record cascade failure (zero-install fallback)
+        if: failure() && inputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_ID: cascade-mechanical-github-intermediate
+          DOWNSTREAM_REPO: johnhain-msft/portfolio
+          UPSTREAM_SHA: ${{ inputs.upstream_sha }}
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |-
+          set -euo pipefail
+          label="sdlc-gate-failure"
+          subject="${DOWNSTREAM_REPO}"
+          title="[sdlc-failure] ${WORKFLOW_ID} (${subject})"
+          now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          shape='^[A-Za-z0-9][A-Za-z0-9._:/+=-]{0,127}$'
+          correlation="${CORRELATION_ID:-}"
+          if ! [[ "$correlation" =~ $shape ]]; then correlation="run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-1}"; fi
+          existing=""
+          page=1
+          while [ "$page" -le 100 ]; do
+            batch="$(gh api "repos/${GITHUB_REPOSITORY}/issues?state=open&labels=${label}&per_page=100&page=${page}")"
+            existing="$(jq -c --arg title "$title" '[.[] | select(.title == $title and (has("pull_request") | not))] | first // empty' <<<"$batch")"
+            if [ -n "$existing" ] || [ "$(jq 'length' <<<"$batch")" -lt 100 ]; then break; fi
+            page=$((page + 1))
+          done
+          if [ -z "$existing" ] && [ "$page" -gt 100 ]; then
+            echo "more than 10000 open issues carry the label ${label} and none is '${title}': no issue is opened, because it may be further down the list" >&2
+            exit 1
+          fi
+          history=""
+          count=0
+          if [ -n "$existing" ]; then
+            number="$(jq -r '.number' <<<"$existing")"
+            earlier="$(jq -r '.body // ""' <<<"$existing")"
+            # a run is recorded once: the script of the factory names it in the body of the issue that it opens, and in a comment of an issue that exists
+            names_run() {
+              local rest="$1"
+              while [ -n "$RUN_URL" ] && [[ "$rest" == *"$RUN_URL"* ]]; do
+                rest="${rest#*"$RUN_URL"}"
+                case "$rest" in [0-9]*) ;; *) return 0 ;; esac
+              done
+              return 1
+            }
+            if names_run "$earlier"; then echo "this run is already recorded in issue #${number}"; exit 0; fi
+            comment_total=0
+            comment_page=1
+            while [ "$comment_page" -le 100 ]; do
+              comments="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${number}/comments?per_page=100&page=${comment_page}")"
+              written="$(jq -r '.[] | .body // ""' <<<"$comments")"
+              size="$(jq 'length' <<<"$comments")"
+              if names_run "$written"; then echo "this run is already recorded in issue #${number}"; exit 0; fi
+              comment_total=$((comment_total + size))
+              if [ "$size" -lt 100 ]; then break; fi
+              comment_page=$((comment_page + 1))
+            done
+            history="$(printf '%s\n' "$earlier" | sed -n '/^## History$/,$p' | grep '^- ' | tail -n 19 || true)"
+            count="$(printf '%s\n' "$earlier" | sed -n 's/^| Occurrences | \([0-9][0-9]*\) |$/\1/p' | tail -n 1)"
+            if [ -z "$count" ]; then count="$(printf '%s\n' "$history" | grep -c '^- ' || true)"; fi
+          fi
+          occurrences=$((count + 1))
+          revision="not determined"
+          if [[ "${UPSTREAM_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then revision="\`${UPSTREAM_SHA}\`"; fi
+          entry="- ${now} — [run](${RUN_URL}) — correlation id \`${correlation}\` — upstream revision: ${revision}"
+          body="$(
+            printf '<!-- sdlc-failure:v1 workflow=%s subject=%s -->\n' "$WORKFLOW_ID" "$subject"
+            printf 'The `%s` workflow failed for `%s`. A job of it failed before the factory could record the failure, so the zero-install fallback did, with `gh` and `jq` alone; the run says why.\n\n' "$WORKFLOW_ID" "$subject"
+            printf '| | |\n|---|---|\n'
+            printf '| Workflow | `%s` |\n' "$WORKFLOW_ID"
+            printf '| Downstream repository | `%s` |\n' "$subject"
+            printf '| Upstream revision | %s |\n' "$revision"
+            printf '| Run | %s |\n' "$RUN_URL"
+            printf '| Correlation id | `%s` |\n' "$correlation"
+            printf '| Last failure | %s |\n' "$now"
+            printf '| Occurrences | %s |\n\n' "$occurrences"
+            printf '## History\n'
+            if [ -n "$history" ]; then printf '%s\n' "$history"; fi
+            printf '%s\n\n' "$entry"
+            printf 'A second failure of the same workflow on the same downstream repository updates this issue instead of opening another. Close it once the cause is fixed.\n'
+          )"
+          if [ -n "$existing" ] && { [ "$count" -eq 0 ] || [ "$comment_total" -gt 0 ]; }; then
+            # the body is not this step's to edit: it holds no count of earlier failures, so the script of the factory wrote it, or something else has been written to the issue since, so the
+            # count that this step keeps in the body would no longer be the count of the issue. The script records a later failure by a comment and leaves the body alone, and so does this step
+            comment="$(
+              printf 'Another failure was recorded for this issue. A job of the `%s` workflow failed before the factory could record it, so the zero-install fallback did, with `gh` and `jq` alone; the run says why.\n\n' "$WORKFLOW_ID"
+              printf '| | |\n|---|---|\n'
+              printf '| Workflow | `%s` |\n' "$WORKFLOW_ID"
+              printf '| Subject | `%s` |\n' "$subject"
+              printf '| Correlation id | `%s` |\n' "$correlation"
+              printf '| Target | %s |\n' "$revision"
+              printf '| Run | %s |\n' "$RUN_URL"
+              printf '| When | %s |\n' "$now"
+              printf '| Reason | `not determined (see the run)` |\n'
+            )"
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${number}/comments" -f body="$comment" >/dev/null
+            echo "commented on issue #${number}: ${title}"
+            exit 0
+          fi
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/${number}" -f body="$body" >/dev/null
+            echo "updated issue #${number}: ${title}"
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues" -f title="$title" -f body="$body" -f "labels[]=${label}" >/dev/null
+            echo "opened an issue: ${title}"
+          fi
 ---
 
 # Mechanical cascade: github-intermediate

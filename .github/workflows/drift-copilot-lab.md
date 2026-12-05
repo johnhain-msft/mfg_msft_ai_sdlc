@@ -59,7 +59,7 @@ pre-agent-steps:
       CORRELATION_ID: ${{ inputs.correlation_id }}
       EXTRA_INSTRUCTIONS: ${{ inputs.extra_instructions }}
       DRY_RUN: ${{ inputs.dry_run }}
-    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/prepare-run.mjs" --out /tmp/gh-aw/agent --target-repo "$TARGET_REPO_INPUT" --correlation-id "$CORRELATION_ID" --extra-instructions "$EXTRA_INSTRUCTIONS" --dry-run "$DRY_RUN" --factory-dir node_modules/ai-sdlc-factory --stage-scripts scripts/validate-copilot-lab-audit.mjs
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/prepare-run.mjs" --out /tmp/gh-aw/agent --target-repo "$TARGET_REPO_INPUT" --correlation-id "$CORRELATION_ID" --extra-instructions "$EXTRA_INSTRUCTIONS" --dry-run "$DRY_RUN" --upkeep-strategy content-and-docs-sync --factory-dir node_modules/ai-sdlc-factory --stage-scripts scripts/validate-copilot-lab-audit.mjs
   - name: Deduplicate open pull requests
     env:
       CONFIGURED_TARGET_REPO: ms-mfg-community/day-in-the-life-copilot-lab
@@ -197,6 +197,69 @@ jobs:
           CORRELATION_ID: ${{ inputs.correlation_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/escalate-gate-failure.mjs" --workflow-id "$WORKFLOW_ID" --target-repo "$TARGET_REPO" --correlation-id "$CORRELATION_ID" --run-url "$RUN_URL"
+      - name: Escalate gate failure (zero-install fallback)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_ID: drift-copilot-lab
+          TARGET_REPO: ms-mfg-community/day-in-the-life-copilot-lab
+          CORRELATION_ID: ${{ inputs.correlation_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |-
+          set -euo pipefail
+          label="sdlc-gate-failure"
+          subject="${TARGET_REPO}"
+          title="[sdlc-failure] ${WORKFLOW_ID} (${subject})"
+          now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          shape='^[A-Za-z0-9][A-Za-z0-9._:/+=-]{0,127}$'
+          correlation="${CORRELATION_ID:-}"
+          if ! [[ "$correlation" =~ $shape ]]; then correlation="run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-1}"; fi
+          existing=""
+          page=1
+          while [ "$page" -le 100 ]; do
+            batch="$(gh api "repos/${GITHUB_REPOSITORY}/issues?state=open&labels=${label}&per_page=100&page=${page}")"
+            existing="$(jq -c --arg title "$title" '[.[] | select(.title == $title and (has("pull_request") | not))] | first // empty' <<<"$batch")"
+            if [ -n "$existing" ] || [ "$(jq 'length' <<<"$batch")" -lt 100 ]; then break; fi
+            page=$((page + 1))
+          done
+          if [ -z "$existing" ] && [ "$page" -gt 100 ]; then
+            echo "more than 10000 open issues carry the label ${label} and none is '${title}': no issue is opened, because it may be further down the list" >&2
+            exit 1
+          fi
+          history=""
+          count=0
+          if [ -n "$existing" ]; then
+            number="$(jq -r '.number' <<<"$existing")"
+            earlier="$(jq -r '.body // ""' <<<"$existing")"
+            history="$(printf '%s\n' "$earlier" | sed -n '/^## History$/,$p' | grep '^- ' | tail -n 19 || true)"
+            count="$(printf '%s\n' "$earlier" | sed -n 's/^| Occurrences | \([0-9][0-9]*\) |$/\1/p' | tail -n 1)"
+            if [ -z "$count" ]; then count="$(printf '%s\n' "$history" | grep -c '^- ' || true)"; fi
+          fi
+          occurrences=$((count + 1))
+          entry="- ${now} — [run](${RUN_URL}) — correlation id \`${correlation}\` — failing command: not determined (see the run)"
+          body="$(
+            printf '<!-- sdlc-gate-failure:v1 workflow=%s target=%s -->\n' "$WORKFLOW_ID" "$subject"
+            printf 'The `%s` workflow failed for `%s`. The escalation script of the factory could not open this issue, so the zero-install fallback did, with `gh` and `jq` alone; the run says why.\n\n' "$WORKFLOW_ID" "$subject"
+            printf '| | |\n|---|---|\n'
+            printf '| Workflow | `%s` |\n' "$WORKFLOW_ID"
+            printf '| Target repository | `%s` |\n' "$subject"
+            printf '| Failing command | not determined (see the run) |\n'
+            printf '| Run | %s |\n' "$RUN_URL"
+            printf '| Correlation id | `%s` |\n' "$correlation"
+            printf '| Last failure | %s |\n' "$now"
+            printf '| Occurrences | %s |\n\n' "$occurrences"
+            printf '## History\n'
+            if [ -n "$history" ]; then printf '%s\n' "$history"; fi
+            printf '%s\n\n' "$entry"
+            printf 'A second failure of the same workflow on the same target repository updates this issue instead of opening another. Close it once the cause is fixed.\n'
+          )"
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/${number}" -f body="$body" >/dev/null
+            echo "updated issue #${number}: ${title}"
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues" -f title="$title" -f body="$body" -f "labels[]=${label}" >/dev/null
+            echo "opened an issue: ${title}"
+          fi
   implement_report:
     needs:
       - safe_outputs
