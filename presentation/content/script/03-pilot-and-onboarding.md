@@ -46,7 +46,7 @@ Two commands make up the operator experience, and both come from the public engi
 
 The first is sdlc-bootstrap. It registers the GitHub App, or reuses one, under the permission ceiling we saw earlier. It checks the installations on every target account, writes the repository variables and secrets, hands the manifest to the reconciler, and runs readiness checks. When it registers a new App, you get one browser confirmation for the App and one installation page per account. Secrets never land in a file, a flag, or a log.
 
-The second is sdlc-onboard, pointed at a repository and, when you give it one, the downstream it feeds. It inspects them, works out the upstream and downstream sides, and writes the project and edge entries for the manifest, plus an instructions file for the drift agent. Both commands refuse to run on a gh-aw older than one point two point two, the first release with AI-credit guardrails and OpenTelemetry export.
+The second is sdlc-onboard, pointed at a repository and, when you give it one, the downstream it feeds. It inspects them, works out the upstream and downstream sides, and writes the project and edge entries for the manifest, plus an instructions file for the drift agent. Both commands refuse to run on a gh-aw older than one point two point two, the minimum compiler version that this engine release pins.
 
 DO: Point at the factory block under the commands.
 
