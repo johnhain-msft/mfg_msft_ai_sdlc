@@ -49,10 +49,13 @@ function names(files, suffix) {
 }
 
 test("AC55: the committed aw.json matches what the engine renders: gh-aw v1.2.2 accepts protected_files", () => {
-  // gh-aw v1.2.2 accepts protected_files in .github/workflows/aw.json, so the committed repository config carries
-  // strict: true and protected_files.exclude from sdlc.yaml with no strict-only fallback.
-  const first = readText(abs(WORKFLOWS, "drift-gh-admin-msft.lock.yml")).split("\n")[0];
-  assert.ok(first.includes('"compiler_version":"v1.2.2"'), first);
+  // gh-aw v1.2.2 accepts non-leading-slash protected_files.exclude entries in .github/workflows/aw.json, so when
+  // sdlc.yaml has no '/'-rooted top-level exclude entry the committed repository config carries strict: true and
+  // protected_files.exclude directly with no strict-only fallback.
+  for (const name of committedFiles(".lock.yml")) {
+    const first = readText(abs(WORKFLOWS, name)).split("\n")[0];
+    assert.ok(first.includes('"compiler_version":"v1.2.2"'), `${name}: ${first}`);
+  }
   assert.equal(readText(abs(AW)), rendered.files.get(AW));
   const exclude = [...new Set(presetManifest().protectedFilesExclude ?? [])].sort();
   assert.deepEqual(readJson(abs(AW)), { strict: true, protected_files: { exclude } });

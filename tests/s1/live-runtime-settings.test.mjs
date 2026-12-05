@@ -191,13 +191,15 @@ test("43926158616: the cascades, whose token has the orchestrator's owner, still
 // What that scope gives up, which SPEC-01 AC69 records. The conclusion job of gh-aw v1.2.2 mints a token of its own, with the owner and repositories of the safe_outputs job (the
 // target alone) and permission-actions: read plus contents/issues/pull-requests: write, and hands it to the gh-aw scripts of six steps: four directly (handle_noop_message.cjs,
 // handle_detection_runs.cjs, missing_tool.cjs, report_incomplete_handler.cjs) and two with an `|| github.token` fallback (handle_agent_failure.cjs, report_failed_jobs.cjs); a
-// seventh step (generate_usage_artifacts.cjs) writes local usage artifacts only and makes no GitHub API calls. Those six scripts address the repository that the workflow runs in
-// (`context.repo`, the central repository), not the target-repo of a handler, and a token minted for the target alone cannot reach it (even with permission-actions: read), so the
-// central-repository writes of the conclusion job remain given up whenever the App token mints. Under the rendered settings, GH_AW_NOOP_REPORT_AS_ISSUE and
-// GH_AW_FAILURE_REPORT_AS_ISSUE are "false", so handle_noop_message.cjs and handle_agent_failure.cjs never write an issue even on github.token fallback; missing_tool.cjs and
-// report_incomplete_handler.cjs only log; handle_detection_runs.cjs gets APP_TOKEN without fallback so "[aw] Detection Runs" stays given up and fails soft while escalate_failure
-// reports detection failure via secrets.GITHUB_TOKEN under GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"; and report_failed_jobs.cjs can open "[aw] Failed jobs" in the central
-// repository only if safe-outputs-app-token itself failed to mint (activating || github.token) AND a non-builtin job (escalate_failure or implement_report) also failed.
+// seventh step (generate_usage_artifacts.cjs) runs without an explicit github-token (using default github.token) and, via unified_session.cjs -> workflow_job_durations.cjs,
+// issues a read-only actions.listJobsForWorkflowRunAttempt call against the central repository whenever GH_AW_JOB_DURATIONS is empty, making no GitHub API write calls. Those six
+// scripts address the repository that the workflow runs in (`context.repo`, the central repository), not the target-repo of a handler; a token minted for the target alone cannot
+// write to the central repository (on a public central repo it may still read, but writes fail and are caught), even with permission-actions: read, so the central-repository writes
+// of the conclusion job remain given up whenever the App token mints. Under the rendered settings, GH_AW_NOOP_REPORT_AS_ISSUE and GH_AW_FAILURE_REPORT_AS_ISSUE are "false", so
+// handle_noop_message.cjs and handle_agent_failure.cjs never write an issue even on github.token fallback; missing_tool.cjs and report_incomplete_handler.cjs only log;
+// handle_detection_runs.cjs gets APP_TOKEN without fallback so "[aw] Detection Runs" stays given up and fails soft while escalate_failure reports detection failure via
+// secrets.GITHUB_TOKEN under GH_AW_DETECTION_CONTINUE_ON_ERROR: "false"; and report_failed_jobs.cjs can open "[aw] Failed jobs" in the central repository only if
+// safe-outputs-app-token itself failed to mint (activating || github.token) AND a non-builtin job (escalate_failure or implement_report) also failed.
 const APP_TOKEN = "${{ steps.safe-outputs-app-token.outputs.token }}";
 const APP_TOKEN_OR_GITHUB = "${{ steps.safe-outputs-app-token.outputs.token || github.token }}";
 /** The gh-aw script that a github-script step of a lock runs: the `<name>.cjs` that it requires after the one that sets up the globals. */
@@ -219,7 +221,7 @@ test("43926158616 (AC69): the central-repository writes of the conclusion job ar
       assert.deepEqual(appOnly.map(handlerOf).sort(), APP_ONLY_CONCLUSION_SCRIPTS, `${id}: the scripts that get the App token with no fallback; a new one has to be read for what it writes to the central repository, and AC69 amended`);
       assert.deepEqual(withFallback.map(handlerOf).sort(), FALLBACK_CONCLUSION_SCRIPTS, `${id}: the scripts that fall back to github.token only when safe-outputs-app-token fails to mint; a new one has to be read and AC69 amended`);
       const noExplicitToken = lock.jobs.conclusion.steps.filter((step) => step.with?.script !== undefined && step.with?.["github-token"] === undefined);
-      assert.deepEqual(noExplicitToken.map(handlerOf).sort(), ["generate_usage_artifacts.cjs"], `${id}: only the local usage-artifact script runs without an explicit github-token`);
+      assert.deepEqual(noExplicitToken.map(handlerOf).sort(), ["generate_usage_artifacts.cjs"], `${id}: only the read-only usage-artifact script runs without an explicit github-token`);
       const writers = [...appOnly, ...withFallback];
       const step = (stepId) => writers.find((candidate) => candidate.id === stepId);
       assert.equal(handlerOf(step("detection_runs")), "handle_detection_runs.cjs", `${id}: the Log detection run step is the one that writes to the central repository`);

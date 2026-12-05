@@ -29,8 +29,8 @@ Nothing generated is edited by hand. A workflow under `.github/workflows/` that 
 ## Prerequisites
 
 * **Node.js 22 or newer** and **git**. The generated workflows run Node.js 24, and so does CI.
-* **gh-aw >= v1.2.2.** Releases prior to `0.85.4` are affected by `GHSA-8h78-hpm7-29gg` (gh-aw `>= 0.83.3` and `< 0.85.4` wrote raw process output into the
-  safe-outputs artifact, which can expose CI trigger tokens), and `ai-sdlc-factory v0.3.0` requires `gh-aw >= v1.2.2` for AI-credit guardrails, OpenTelemetry export and repository-level `protected_files` in `aw.json`. To upgrade:
+* **gh-aw >= v1.2.2.** Releases `>= 0.83.3` and `< 0.85.4` are affected by `GHSA-8h78-hpm7-29gg` (they wrote raw process output into the
+  safe-outputs artifact, which can expose CI trigger tokens), and `ai-sdlc-factory v0.3.0` requires `gh-aw >= v1.2.2` for its AI-credit guardrails and OpenTelemetry export. To upgrade:
 
   ```
   gh extension install github/gh-aw        # or: gh extension upgrade gh-aw
