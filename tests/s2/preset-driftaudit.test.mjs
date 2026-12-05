@@ -10,6 +10,7 @@ const EXPECTED = {
   "gh-admin-msft": { repo: "johnhain-msft/gh-admin-msft", file: "instructions/gh-admin-msft.md" },
   "copilot-lab": { repo: "ms-mfg-community/day-in-the-life-copilot-lab", file: "instructions/copilot-lab.md" },
   "self-improving-agents": { repo: "ms-mfg-community/day-in-the-life-copilot-lab", file: "instructions/self-improving-agents.md" },
+  portfolio: { repo: "johnhain-msft/portfolio", file: "instructions/portfolio.md" },
   "ai-cost-oracle": { repo: "johnhain-msft/ai-cost-oracle", file: "instructions/ai-cost-oracle.md" },
 };
 
@@ -19,10 +20,10 @@ function isCron(value) {
   return fields.length === 5 && fields.every((field) => /^[0-9*,/\-A-Za-z?LW#]+$/.test(field));
 }
 
-test("AC40: the preset renders drift-gh-admin-msft, drift-copilot-lab, drift-self-improving-agents and drift-ai-cost-oracle for their repositories", () => {
+test("AC40: the preset renders drift-gh-admin-msft, drift-copilot-lab, drift-self-improving-agents, drift-portfolio and drift-ai-cost-oracle for their repositories", () => {
   const manifest = presetManifest();
   const enabled = manifest.projects.filter((project) => project.driftAudit.enabled).map((project) => project.projectKey);
-  assert.deepEqual([...enabled].sort(), [...DRIFT_KEYS].sort(), "exactly the four drift projects are enabled");
+  assert.deepEqual([...enabled].sort(), [...DRIFT_KEYS].sort(), "exactly the five drift projects are enabled");
   for (const key of DRIFT_KEYS) {
     const project = driftPreset(key);
     assert.equal(project.repo, EXPECTED[key].repo, key);
@@ -92,7 +93,7 @@ test("AC40: the cost oracle watches the Anthropic pricing page, the Copilot CLI 
   assert.deepEqual(audit.buildCommands, []);
   // the gate is `python3 -m pytest tests/ -v` once pytest is installed, which the command itself does: tests/s2/cost-oracle-gate.test.mjs holds what it must do and shows that it passes on a runner without pytest
   assert.ok(audit.verifyCommands.length >= 1 && audit.verifyCommands.every((command) => command.includes("-m pytest tests/ -v")), "the suite is what the gate runs");
-  assert.deepEqual([audit.schedule, audit.upkeepStrategy, audit.changePolicy], ["37 7 * * 2", "content-and-docs-sync", "corrections-and-additions"]);
+  assert.deepEqual([audit.schedule, audit.upkeepStrategy, audit.changePolicy], ["37 7 * * 2", "content-and-docs-sync", "judgement-and-flag"]);
   // what the rendered workflow lets the agent reach, and what runs after it
   const { network, tools, "post-steps": postSteps } = driftWorkflow("ai-cost-oracle").frontmatter;
   assert.deepEqual(network.allowed, ["docs.github.com", "github.com", "platform.claude.com"], "the firewall allows the hosts of the watched URLs and no other: PyPI is not one of them, which is why the gate installs pytest and the agent cannot");
@@ -140,40 +141,74 @@ test("AC40: the instructions of the cost oracle reach the prompts of its drift a
   assert.match(instructions, /verification that runs after you finish installs pytest into a virtual environment/, "and that the verification which follows the agent does the install");
 });
 
-test("AC17: the instructions of the cost oracle name the files that its pull request policy refuses, and the manifest excludes none of them", () => {
+test("AC40: portfolio uses dependency-and-pattern-modernization with judgement-and-flag, watches core framework releases, covers all four Node manifests and runs the full portfolio verification gates", () => {
+  const audit = driftPreset("portfolio").driftAudit;
+  assert.deepEqual([audit.schedule, audit.upkeepStrategy, audit.changePolicy, audit.model], ["29 8 * * 4", "dependency-and-pattern-modernization", "judgement-and-flag", "opus"]);
+  assert.deepEqual(audit.knowledgeSources.packageManifests, [
+    "package.json",
+    "apps/lab-studio/package.json",
+    "apps/lab-studio/server/package.json",
+    "apps/lab-studio/client/package.json",
+  ]);
+  for (const repo of ["vitejs/vite", "fastify/fastify", "vitest-dev/vitest", "microsoft/playwright", "github/copilot-sdk", "microsoft/TypeScript"]) {
+    assert.ok(audit.knowledgeSources.watchUrls.some((entry) => entry.url === `https://github.com/${repo}/releases` && entry.kind === "release-notes"), `portfolio watches ${repo}`);
+  }
+  assert.deepEqual(audit.verifyCommands, [
+    "npm ci --include=dev",
+    "npm ci --include=dev --prefix apps/lab-studio",
+    "npm run build",
+    "STUDIO_ORIGIN=https://studio.example.com npm run build:catalog",
+    "npm run typecheck",
+    "npm run lint",
+    "npm test",
+    "npm run test:studio",
+    "npx playwright install --with-deps msedge && npx playwright test tests/browser/sites.spec.ts",
+  ]);
+  const instructions = readText(abs("instructions", "portfolio.md")).replace(/\s+$/, "");
+  for (const { body } of [driftWorkflow("portfolio"), implementWorkflow("portfolio")]) {
+    assert.ok(body.includes(instructions), "instructions/portfolio.md is rendered into the prompt, unmodified");
+  }
+  assert.ok(instructions.includes("`modernize-YYYY-MM-DD`"));
+  assert.ok(instructions.includes("cascade-owned generated directories"));
+  assert.ok(instructions.includes("out of sync for `npm ci`"));
+});
+
+test("AC17: the instructions of the cost oracle distinguish unlocked files (README.md, pyproject.toml) from files its pull request policy keeps blocked", () => {
   const instructions = readText(abs("instructions", "ai-cost-oracle.md"));
   // the policy that the renderer writes, and the list of protected files that the compiler turns it into
-  assert.deepEqual(driftWorkflow("ai-cost-oracle").frontmatter["safe-outputs"]["create-pull-request"]["protected-files"], { policy: "blocked", exclude: [] });
+  const expectedExclude = ["README.md", "package-lock.json", "package.json", "pyproject.toml"];
+  assert.deepEqual(driftWorkflow("ai-cost-oracle").frontmatter["safe-outputs"]["create-pull-request"]["protected-files"], { policy: "blocked", exclude: expectedExclude });
   const configs = driftLock("ai-cost-oracle").workflow.jobs.safe_outputs.steps.filter((step) => Object.hasOwn(step.env ?? {}, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"));
   assert.equal(configs.length, 1, "one effective safe-output configuration");
   const handler = JSON.parse(configs[0].env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).create_pull_request;
   assert.equal(handler.protected_files_policy, "blocked");
   assert.equal(handler.protect_top_level_dot_folders, true, "a top-level folder whose name starts with a dot is protected, which is the case of .claude-plugin/ and .github/");
   assert.deepEqual(handler.protected_dot_folder_excludes ?? [], []);
-  for (const file of ["README.md", "pyproject.toml", "CODEOWNERS", "AGENTS.md", "DESIGN.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"]) {
-    assert.ok(handler.protected_files.includes(file), `${file} is a protected file of the compiled policy`);
+  for (const unlocked of ["README.md", "pyproject.toml"]) {
+    assert.equal(handler.protected_files.includes(unlocked), false, `${unlocked} is excluded from protected_files`);
+    assert.ok(instructions.includes(`\`${unlocked}\``), `the instructions name ${unlocked}`);
+  }
+  for (const file of ["CODEOWNERS", "AGENTS.md", "DESIGN.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md"]) {
+    assert.ok(handler.protected_files.includes(file), `${file} remains a protected file of the compiled policy`);
     assert.ok(instructions.includes(`\`${file}\``), `the instructions name ${file}`);
   }
   for (const folder of [".claude-plugin/", ".github/"]) assert.ok(instructions.includes(`\`${folder}\``), `the instructions name ${folder}`);
-  assert.ok(instructions.includes("`## For a human`"), "an edit that the policy refuses is left to a human, in the place that the drift report has for it");
 });
 
-test("AC34: drift-gh-admin-msft, drift-copilot-lab and drift-ai-cost-oracle render draft: false and drift-self-improving-agents renders draft: true", () => {
+test("AC34: all five drift workflows render draft: false", () => {
   const draft = (key) => driftWorkflow(key).frontmatter["safe-outputs"]["create-pull-request"].draft;
-  assert.equal(draft("gh-admin-msft"), false);
-  assert.equal(draft("copilot-lab"), false);
-  assert.equal(draft("self-improving-agents"), true);
-  assert.equal(draft("ai-cost-oracle"), false);
-  for (const key of DRIFT_KEYS) assert.equal(draft(key), driftPreset(key).driftAudit.draft, `${key}: the rendered draft is the manifest's`);
+  for (const key of DRIFT_KEYS) {
+    assert.equal(draft(key), false, `${key}: draft is false`);
+    assert.equal(draft(key), driftPreset(key).driftAudit.draft, `${key}: the rendered draft is the manifest's`);
+  }
 });
 
-test("AC34: the gh-admin-msft and ai-cost-oracle entries list explicit reviewers and the two lab entries list none, leaving assignment to CODEOWNERS", () => {
+test("AC34: gh-admin-msft, portfolio and ai-cost-oracle list explicit reviewers and the two lab entries list none, leaving assignment to CODEOWNERS", () => {
   const reviewers = (key) => driftWorkflow(key).frontmatter["safe-outputs"]["create-pull-request"].reviewers;
-  assert.ok(driftPreset("gh-admin-msft").driftAudit.reviewers.length > 0, "sdlc.yaml lists reviewers for gh-admin-msft");
-  assert.deepEqual(reviewers("gh-admin-msft"), driftPreset("gh-admin-msft").driftAudit.reviewers);
-  assert.ok(reviewers("gh-admin-msft").length > 0);
-  assert.deepEqual(driftPreset("ai-cost-oracle").driftAudit.reviewers, ["johnhain-msft"]);
-  assert.deepEqual(reviewers("ai-cost-oracle"), ["johnhain-msft"]);
+  for (const key of ["gh-admin-msft", "portfolio", "ai-cost-oracle"]) {
+    assert.deepEqual(driftPreset(key).driftAudit.reviewers, ["johnhain-msft"], key);
+    assert.deepEqual(reviewers(key), ["johnhain-msft"], key);
+  }
   assert.deepEqual(reviewers("copilot-lab"), []);
   assert.deepEqual(reviewers("self-improving-agents"), []);
   assert.deepEqual(driftPreset("copilot-lab").driftAudit.reviewers, []);

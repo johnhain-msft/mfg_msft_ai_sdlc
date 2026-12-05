@@ -62,19 +62,19 @@ test("AC33: the prompt asks for self-improvement-report.md with its four section
   assert.match(text, /self-improvement-report\.md/);
   assert.match(text, /written to `docs\/_meta\/self-improvement-report\.md` and attached in the pull request body/);
   for (const section of ["Summary", "Findings", "Consolidation Candidates", "Metadata"]) assert.ok(text.includes(`\`## ${section}\``), `## ${section}`);
-  assert.match(text, /`## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, mechanical fixes applied and non-mechanical concerns flagged/);
+  assert.match(text, /`## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, substantive improvements applied and consolidation candidates flagged/);
   assert.match(text, /`## Findings`: one subsection per drift signal/);
-  assert.match(text, /`## Consolidation Candidates`: duplicated-responsibility pairs, named but not merged/);
+  assert.match(text, /`## Consolidation Candidates`: duplicated-responsibility pairs or removal candidates, named for human review without deleting files/);
   assert.match(text, /`## Metadata`: run date, branch name and, if present, the content registry `schema_version`/);
 });
 
 test("AC33: the prompt forbids edits to the lab's self-improving-agents workflow and its lock, records a check that cannot run, and never merges", () => {
   const text = body();
-  assert.match(text, /Never edit the lab's `\.github\/workflows\/self-improving-agents\.md` or its compiled `\.lock\.yml`/);
+  assert.match(text, /Never edit, recompile or delete the lab's `\.github\/workflows\/self-improving-agents\.md`, its compiled `\.lock\.yml`, or anything under `\.github\/workflows\/`/);
   assert.match(text, /A check you cannot run is a limitation to record, not something to skip silently or to invent findings for/);
-  assert.match(text, /and never merge/);
-  assert.match(text, /Mechanical, low-risk fixes only/);
-  assert.match(text, /The pull request is a draft for a human to review/);
+  assert.match(text, /never merge/i);
+  assert.match(text, /Apply substantive improvements across the lab's custom agents, skills and prompt files/);
+  assert.match(text, /Propose all updates through the pull request safe output for human review/);
 });
 
 test("AC33: the instruction file is the one the preset names, and it holds the same five signals", () => {
@@ -104,9 +104,9 @@ test("AC33: the same report passes on a tree that holds the audit template and n
   assert.equal(result.code, 0, `a self-improve run is not asked for the audit report: ${result.stderr}`);
 });
 
-test("AC33: the prompt of the self-improving workflow is a draft policy and carries no reviewer, leaving assignment to CODEOWNERS", () => {
+test("AC33: the self-improving workflow opens ready-for-review PRs (draft: false) and carries no reviewer, leaving assignment to CODEOWNERS", () => {
   const { frontmatter } = driftWorkflow("self-improving-agents");
-  assert.equal(frontmatter["safe-outputs"]["create-pull-request"].draft, true);
+  assert.equal(frontmatter["safe-outputs"]["create-pull-request"].draft, false);
   assert.deepEqual(frontmatter["safe-outputs"]["create-pull-request"].reviewers, []);
   assert.ok(path.basename(abs("instructions", "self-improving-agents.md")).length > 0);
 });

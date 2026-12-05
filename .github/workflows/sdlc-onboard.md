@@ -35,6 +35,8 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+max-ai-credits: 2000
+max-daily-ai-credits: 10000
 engine:
   id: copilot
   env:
@@ -106,6 +108,7 @@ safe-outputs:
     private-key: ${{ secrets.APP_PRIVATE_KEY }}
   threat-detection:
     continue-on-error: false
+    max-ai-credits: 400
   create-pull-request:
     title-prefix: "chore(onboard): "
     labels:
@@ -121,7 +124,11 @@ safe-outputs:
     exclude-lock-yml: true
     protected-files:
       policy: blocked
-      exclude: []
+      exclude:
+        - README.md
+        - package-lock.json
+        - package.json
+        - pyproject.toml
     auto-merge: false
     fallback-as-issue: true
     max: 1

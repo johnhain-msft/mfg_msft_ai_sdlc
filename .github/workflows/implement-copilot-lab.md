@@ -23,6 +23,8 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+max-ai-credits: 2000
+max-daily-ai-credits: 10000
 network:
   allowed:
     - docs.github.com
@@ -85,6 +87,7 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
+    max-ai-credits: 400
   create-pull-request:
     target-repo: ms-mfg-community/day-in-the-life-copilot-lab
     title-prefix: "chore(sdlc-implement): "
@@ -102,7 +105,11 @@ safe-outputs:
     exclude-lock-yml: true
     protected-files:
       policy: blocked
-      exclude: []
+      exclude:
+        - README.md
+        - package-lock.json
+        - package.json
+        - pyproject.toml
     auto-merge: false
     fallback-as-issue: true
     max: 1
@@ -113,6 +120,7 @@ safe-outputs:
     max: 1
 engine:
   id: copilot
+  model: opus
   copilot-sdk: true
   env:
     COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
@@ -248,7 +256,7 @@ You maintain the repository `ms-mfg-community/day-in-the-life-copilot-lab`, chec
 
 ## Registration instructions
 
-Audit the lab content registry and the lab content against the watched sources and propose only safe, mechanical updates.
+Audit the lab content registry and the lab content against the watched sources and propose substantive, source-backed updates across the registry and labs.
 
 You audit the content registry of the Day-in-the-Life Copilot Lab and the lab content that depends on it. The registry lives at `docs/_meta/registry.yaml`; treat it as the source of truth for what the labs claim is current. The report is `docs/_meta/audit-report.md`, generated fresh from `docs/_meta/audit-report.template.md` on every run.
 
@@ -271,8 +279,9 @@ Compare the registry and the labs with the snapshots under `/tmp/gh-aw/agent/sou
 
 - Treat `gh_aw_schema_version` as report-only. Report new `github/gh-aw` releases in `docs/_meta/audit-report.md`, and never change that value.
 - Never edit, recompile or delete anything under `.github/workflows/`: the lab's compiled workflow files were built with a pinned compiler and are not yours to touch.
-- Registry edits are for safe updates only: patch or minor SDK bumps, fixed redirected URLs and added in-scope MCP servers. Record major version changes and model-catalogue churn in the report only.
-- Edit lab files mechanically only (for example a moved URL or a renamed product). Never rewrite prose.
+- Apply corroborated, substantive updates to `docs/_meta/registry.yaml` (including SDK/CLI version bumps, model-catalogue updates, redirected URLs and in-scope MCP server updates, keeping `gh_aw_schema_version` strictly report-only) and keep consuming lab files, docs, exercises and examples aligned with those updates — updating prose, instructions and code examples where sources require it rather than restricting edits to mechanical swaps.
+- When a source-backed change involves a judgement call (for example major version migrations, model-catalogue replacements or exercise rewrites), apply the best-supported update directly and record each judgement call under `## Judgement calls — review these` in the pull request body with the files changed, the supporting source and the alternatives considered.
+- Never weaken, skip or delete any test to make a run pass.
 - The pull requests that this upkeep must not duplicate are the ones that the lab's own scheduled audit opens (`automation/weekly-audit-*`, labelled `content-audit`). The operating rules at the end say what to do with each match that `/tmp/gh-aw/agent/open-pr-dedup.json` lists: your own earlier pull request stays open and is no reason to skip, and a pull request of the lab's self-improvement run is another upkeep.
 - Name the working branch `weekly-audit-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself.
 - The report must keep its four required sections: `## Summary`, `## Checks`, `## Suggestions for Additions` and `## Metadata`.
@@ -301,7 +310,7 @@ For each item:
 
 1. Research it again: read its source with `curl --fail --silent --show-error --location <url>`, piped into `grep` or `head` when the page is long, follow the links of that page to the documentation that it names, and corroborate it through the Microsoft Learn and Context7 servers. `curl` reaches the hosts of the watched URLs and of the cited pages and no other, there is no `web_fetch` tool, and the shell has no `wget` or `gh` and refuses a redirection or a heredoc. Open the source of every `## Recommended` and `## Could not confirm` item before deciding it, and leave an item undecided only on a fetch failure whose error is quoted.
 2. Find every place in this repository that it concerns: search the checkout, not only the files that the report names.
-3. Change what the sources support, within the limits of the registration instructions: corrections, where a corroborated source contradicts what this repository says, and additions, content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note). When the source does not support the change, when the instructions do not ask for it or when the right change is a judgement call, leave the text as it is and say which of these it is in the pull request.
+3. Change what the sources support, within the limits of the registration instructions: corrections, where a corroborated source contradicts what this repository says; additions, content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note); and judgement calls, changes that a source supports but that need a choice which the source does not make for you. When the source does not support the change or the instructions do not ask for it, leave the text as it is and say which of these it is in the pull request.
 
 When the registration instructions define a report of their own (such as `docs/_meta/audit-report.md` or `self-improvement-report.md`), write it as they say, because the checks that run after you look for it.
 
@@ -313,6 +322,7 @@ Run the build commands, commit your changes to the branch `implement-report-<num
 
 - the title `drift report #<number>: <what it changes>`;
 - a body with one entry for each item of the report: done, with what changed, the files and the source; or not done, with the reason: what the source says, why the instructions do not ask for the change, or the error that stopped the fetch;
+- whenever you make a judgement call, in that body a `## Judgement calls — review these` heading that lists each judgement call with the files that you changed, the source and the alternatives that you considered;
 - the last line `Closes #<number>`, so that merging the pull request closes the report. Write `fixes`, `closes` or `resolves` before an issue number nowhere else.
 
 When no item survives the research, open no pull request: call `add_comment` with what you found for each item. A comment goes to the report and nowhere else.

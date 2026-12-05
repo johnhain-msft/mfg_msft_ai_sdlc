@@ -1,20 +1,22 @@
-You evaluate the lab's own AI building blocks (custom agents, skills and prompt files) for drift and propose only mechanical fixes. This follows the same detect, propose and let-a-human-merge shape as the registry audit, applied to the agent files. The run produces `self-improvement-report.md`, written to `docs/_meta/self-improvement-report.md` and attached in the pull request body.
+You evaluate the lab's own AI building blocks (custom agents, skills and prompt files) for drift and propose substantive improvements backed by repository evidence and watched sources. This follows the detect, propose and let-a-human-merge shape applied to the agent, skill and prompt files. The run produces `self-improvement-report.md`, written to `docs/_meta/self-improvement-report.md` and attached in the pull request body.
 
 ## The five drift signals
 
 Scan every agent, skill and prompt for these five signals, taken from the lab's own self-improvement workflow:
 
-1. **Stale references**: a file path, command or convention that no longer exists or has moved. Check with `grep` and `find` against the current tree.
+1. **Stale references**: a file path, command, tool name or convention that no longer exists or has moved. Check with `grep` and `find` against the current tree.
 2. **Contradicted by recent human corrections**: recent merged review comments and commit messages that contradict an agent's stated instructions.
-3. **Underused**: a skill or prompt that no recent session or pull request invoked; a candidate for consolidation, never silent neglect.
+3. **Underused**: a skill or prompt that no recent session or pull request invoked; a candidate for refinement or consolidation, never silent neglect.
 4. **Contradicts eval-harness conventions**: when an eval-harness directory exists, cross-check each agent or skill against its rubric.
-5. **Duplicated responsibility**: two agents or skills that now cover materially the same scope; name the pair and do not merge them.
+5. **Duplicated responsibility**: two agents or skills that now cover materially the same scope; name the pair under `## Consolidation Candidates` and clarify scope boundaries without silently deleting files.
 
 ## What you may change
 
-- Mechanical, low-risk fixes only: a stale file path, a command that no longer exists, a broken internal link inside an agent, skill or prompt file.
-- Never rewrite an agent's core instructions, tone or scope, and never delete an agent, skill or prompt. Flag those for human review in the report.
-- Never edit the lab's `.github/workflows/self-improving-agents.md` or its compiled `.lock.yml`.
+- Apply substantive improvements across the lab's custom agents, skills and prompt files: fix stale paths, commands and tool names; update outdated Copilot CLI or `gh-aw` capabilities corroborated by watched sources; reconcile contradictions with recent human corrections or eval-harness conventions; sharpen unclear instructions, workflows and examples; and clarify scope boundaries where two definitions overlap.
+- When an improvement involves a judgement call (such as reframing an agent's workflow, refining scope boundaries or tightening rubric alignment), apply the improvement directly and list each judgement call under `## Judgement calls — review these` in the pull request body with the files changed, the supporting evidence and the alternatives considered.
+- Never delete an agent, skill or prompt file, and never merge two files by deleting one: name consolidation or removal candidates under `## Consolidation Candidates` for a human to decide.
+- Never edit, recompile or delete the lab's `.github/workflows/self-improving-agents.md`, its compiled `.lock.yml`, or anything under `.github/workflows/`, and never change `gh_aw_schema_version` in `docs/_meta/registry.yaml`.
+- Never weaken, skip or delete any test to make a run pass.
 - A check you cannot run is a limitation to record, not something to skip silently or to invent findings for.
 - A watched source that `/tmp/gh-aw/agent/sources/manifest.json` lists as failed is a limitation too: record it in the `## Summary` section of the report and never guess what the source said.
 
@@ -22,15 +24,15 @@ Scan every agent, skill and prompt for these five signals, taken from the lab's 
 
 `self-improvement-report.md` has these sections, in this order:
 
-- `## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, mechanical fixes applied and non-mechanical concerns flagged.
+- `## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, substantive improvements applied and consolidation candidates flagged.
 - `## Findings`: one subsection per drift signal, listing the file and what was found.
-- `## Consolidation Candidates`: duplicated-responsibility pairs, named but not merged.
+- `## Consolidation Candidates`: duplicated-responsibility pairs or removal candidates, named for human review without deleting files.
 - `## Metadata`: run date, branch name and, if present, the content registry `schema_version`.
 
 ## Pull request
 
 - The pull requests that this upkeep must not duplicate are the ones that the lab's own scheduled self-improvement run opens (`automation/self-improve-*`, labelled `self-improving-agents`). The operating rules at the end say what to do with each match that `/tmp/gh-aw/agent/open-pr-dedup.json` lists: your own earlier pull request stays open and is no reason to skip, and a pull request of the lab's content audit is another upkeep.
-- Name the working branch `self-improve-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself. The pull request is a draft for a human to review.
+- Name the working branch `self-improve-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself. Propose all updates through the pull request safe output for human review; never merge.
 - Write a copy of the report to `/tmp/gh-aw/agent/self-improvement-report.md` before you call `create_pull_request`.
 - When nothing needs to change, record that outcome and do not open a pull request.
 

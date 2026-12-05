@@ -193,7 +193,7 @@ A first run, or a run whose baseline artifact has expired, has no previous index
 entries of each changelog, feed and release source, and pages are compared from the next run on. The artifact expires
 after the `retention-days` that the compiler gives the upload step, `vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS` or, when
 that variable is unset, the repository's artifact retention (90 days by default); keep it longer than the longest drift
-schedule, a month for `drift-self-improving-agents`, or every run of that workflow starts without a baseline.
+schedule (a week across this fleet), or a run starts without a baseline.
 Dispatch a drift workflow
 with `dry_run: true` to rehearse it without creating a branch, pull request or issue. A dry run is not a baseline, and it
 keeps what it would have filed (the pull request under `proposal`, the drift report under `report`) in

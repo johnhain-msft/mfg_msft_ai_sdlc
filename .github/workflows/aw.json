@@ -1,6 +1,11 @@
 {
   "strict": true,
   "protected_files": {
-    "exclude": []
+    "exclude": [
+      "README.md",
+      "package-lock.json",
+      "package.json",
+      "pyproject.toml"
+    ]
   }
 }

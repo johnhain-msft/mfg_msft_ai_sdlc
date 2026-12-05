@@ -19,8 +19,9 @@ Compare the registry and the labs with the snapshots under `/tmp/gh-aw/agent/sou
 
 - Treat `gh_aw_schema_version` as report-only. Report new `github/gh-aw` releases in `docs/_meta/audit-report.md`, and never change that value.
 - Never edit, recompile or delete anything under `.github/workflows/`: the lab's compiled workflow files were built with a pinned compiler and are not yours to touch.
-- Registry edits are for safe updates only: patch or minor SDK bumps, fixed redirected URLs and added in-scope MCP servers. Record major version changes and model-catalogue churn in the report only.
-- Edit lab files mechanically only (for example a moved URL or a renamed product). Never rewrite prose.
+- Apply corroborated, substantive updates to `docs/_meta/registry.yaml` (including SDK/CLI version bumps, model-catalogue updates, redirected URLs and in-scope MCP server updates, keeping `gh_aw_schema_version` strictly report-only) and keep consuming lab files, docs, exercises and examples aligned with those updates — updating prose, instructions and code examples where sources require it rather than restricting edits to mechanical swaps.
+- When a source-backed change involves a judgement call (for example major version migrations, model-catalogue replacements or exercise rewrites), apply the best-supported update directly and record each judgement call under `## Judgement calls — review these` in the pull request body with the files changed, the supporting source and the alternatives considered.
+- Never weaken, skip or delete any test to make a run pass.
 - The pull requests that this upkeep must not duplicate are the ones that the lab's own scheduled audit opens (`automation/weekly-audit-*`, labelled `content-audit`). The operating rules at the end say what to do with each match that `/tmp/gh-aw/agent/open-pr-dedup.json` lists: your own earlier pull request stays open and is no reason to skip, and a pull request of the lab's self-improvement run is another upkeep.
 - Name the working branch `weekly-audit-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself.
 - The report must keep its four required sections: `## Summary`, `## Checks`, `## Suggestions for Additions` and `## Metadata`.
