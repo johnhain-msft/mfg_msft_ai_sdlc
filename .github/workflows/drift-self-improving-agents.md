@@ -1,7 +1,7 @@
 ---
 on:
   schedule:
-    - cron: 11 6 1 * *
+    - cron: 11 6 * * 3
   workflow_dispatch:
     inputs:
       target_repo:
@@ -27,6 +27,8 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+max-ai-credits: 2000
+max-daily-ai-credits: 10000
 network:
   allowed:
     - docs.github.com
@@ -59,13 +61,13 @@ pre-agent-steps:
       CORRELATION_ID: ${{ inputs.correlation_id }}
       EXTRA_INSTRUCTIONS: ${{ inputs.extra_instructions }}
       DRY_RUN: ${{ inputs.dry_run }}
-    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/prepare-run.mjs" --out /tmp/gh-aw/agent --target-repo "$TARGET_REPO_INPUT" --correlation-id "$CORRELATION_ID" --extra-instructions "$EXTRA_INSTRUCTIONS" --dry-run "$DRY_RUN" --upkeep-strategy code-quality-and-improvement-scan --factory-dir node_modules/ai-sdlc-factory --stage-scripts scripts/validate-copilot-lab-audit.mjs
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/prepare-run.mjs" --out /tmp/gh-aw/agent --target-repo "$TARGET_REPO_INPUT" --correlation-id "$CORRELATION_ID" --extra-instructions "$EXTRA_INSTRUCTIONS" --dry-run "$DRY_RUN" --upkeep-strategy custom --factory-dir node_modules/ai-sdlc-factory --stage-scripts scripts/validate-copilot-lab-audit.mjs
   - name: Deduplicate open pull requests
     env:
       CONFIGURED_TARGET_REPO: ms-mfg-community/day-in-the-life-copilot-lab
       APP_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/dedupe-open-prs.mjs" --out /tmp/gh-aw/agent --target-repo "$CONFIGURED_TARGET_REPO" --close-older-key sdlc-drift-self-improving-agents --upkeep-strategy code-quality-and-improvement-scan --project self-improving-agents
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/dedupe-open-prs.mjs" --out /tmp/gh-aw/agent --target-repo "$CONFIGURED_TARGET_REPO" --close-older-key sdlc-drift-self-improving-agents --upkeep-strategy custom --project self-improving-agents
   - name: Find the watch index of the previous run
     env:
       GH_TOKEN: ${{ github.token }}
@@ -74,8 +76,6 @@ pre-agent-steps:
     env:
       CONFIGURED_TARGET_REPO: ms-mfg-community/day-in-the-life-copilot-lab
     run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/snapshot-watch-sources.mjs" --out /tmp/gh-aw/agent --project self-improving-agents --checkout day-in-the-life-copilot-lab --previous /tmp/gh-aw/agent/previous
-  - name: Build code quality and improvement work list
-    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/scan-code-quality.mjs" --out /tmp/gh-aw/agent --checkout day-in-the-life-copilot-lab
   - name: Upload the watch index
     if: inputs.dry_run != true
     uses: actions/upload-artifact@v4
@@ -101,6 +101,7 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
+    max-ai-credits: 1000
   create-pull-request:
     target-repo: ms-mfg-community/day-in-the-life-copilot-lab
     title-prefix: "chore(sdlc-drift): "
@@ -109,7 +110,7 @@ safe-outputs:
       - sdlc-drift
       - needs-review
     reviewers: []
-    draft: true
+    draft: false
     branch-prefix: sdlc/
     preserve-branch-name: true
     recreate-ref: false
@@ -119,7 +120,9 @@ safe-outputs:
     exclude-lock-yml: true
     protected-files:
       policy: blocked
-      exclude: []
+      exclude:
+        - README.md
+        - pyproject.toml
     auto-merge: false
     fallback-as-issue: true
     max: 1
@@ -135,6 +138,7 @@ safe-outputs:
     max: 1
 engine:
   id: copilot
+  model: opus
   copilot-sdk: true
   env:
     COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
@@ -282,25 +286,30 @@ You maintain the repository `ms-mfg-community/day-in-the-life-copilot-lab`, chec
 
 ## Registration instructions
 
-Evaluate the lab's agents, skills and prompts for drift and propose only mechanical fixes with a self-improvement report.
+Evaluate the lab's agents, skills and prompts for drift, update non-protected files directly, and deliver exact ready-to-apply diffs for protected .github/ agent, skill and prompt files in the self-improvement report and pull request body.
 
-You evaluate the lab's own AI building blocks (custom agents, skills and prompt files) for drift and propose only mechanical fixes. This follows the same detect, propose and let-a-human-merge shape as the registry audit, applied to the agent files. The run produces `self-improvement-report.md`, written to `docs/_meta/self-improvement-report.md` and attached in the pull request body.
+You evaluate the lab's own AI building blocks (custom agents, skills and prompt files) for drift and propose substantive improvements backed by repository evidence and watched sources. This follows the detect, propose and let-a-human-merge shape applied to the agent, skill and prompt files. The run produces `self-improvement-report.md`, written to `docs/_meta/self-improvement-report.md` and attached in the pull request body.
 
 ## The five drift signals
 
 Scan every agent, skill and prompt for these five signals, taken from the lab's own self-improvement workflow:
 
-1. **Stale references**: a file path, command or convention that no longer exists or has moved. Check with `grep` and `find` against the current tree.
+1. **Stale references**: a file path, command, tool name or convention that no longer exists or has moved. Check with `grep` and `find` against the current tree.
 2. **Contradicted by recent human corrections**: recent merged review comments and commit messages that contradict an agent's stated instructions.
-3. **Underused**: a skill or prompt that no recent session or pull request invoked; a candidate for consolidation, never silent neglect.
+3. **Underused**: a skill or prompt that no recent session or pull request invoked; a candidate for refinement or consolidation, never silent neglect.
 4. **Contradicts eval-harness conventions**: when an eval-harness directory exists, cross-check each agent or skill against its rubric.
-5. **Duplicated responsibility**: two agents or skills that now cover materially the same scope; name the pair and do not merge them.
+5. **Duplicated responsibility**: two agents or skills that now cover materially the same scope; name the pair under `## Consolidation Candidates` and clarify scope boundaries without silently deleting files.
 
 ## What you may change
 
-- Mechanical, low-risk fixes only: a stale file path, a command that no longer exists, a broken internal link inside an agent, skill or prompt file.
-- Never rewrite an agent's core instructions, tone or scope, and never delete an agent, skill or prompt. Flag those for human review in the report.
-- Never edit the lab's `.github/workflows/self-improving-agents.md` or its compiled `.lock.yml`.
+- **Protected dot-folder boundary (`.github/`):** The pull request policy of this workflow (`policy: blocked`, `protect_top_level_dot_folders: true`) refuses any patch that modifies a file under `.github/` — including `.github/agents/`, `.github/skills/`, `.github/prompts/` and `.github/workflows/`. **Do not edit any file under `.github/`.**
+- Edit non-protected files directly when warranted (such as `docs/_meta/self-improvement-report.md` and non-dot-folder documentation, rubric or prompt files).
+- For every substantive improvement to a protected file under `.github/agents/`, `.github/skills/` or `.github/prompts/` (fixing stale paths, commands and tool names; updating outdated Copilot CLI or `gh-aw` capabilities corroborated by watched sources; reconciling contradictions with recent human corrections or eval-harness conventions; sharpening unclear instructions, workflows and examples; clarifying scope boundaries), write the **exact, ready-to-apply diff** (file path, current text, replacement text, primary source or repository evidence, and alternatives considered) inside `docs/_meta/self-improvement-report.md` and the pull request body so a human can apply it directly.
+- Do **not** list blocked `.github/` edits under `## Recommended` or `## Could not confirm` of a drift report issue, because `implement-self-improving-agents` enforces the same `.github/` protection policy and cannot commit them either; keep them in `docs/_meta/self-improvement-report.md` and the pull request body for human review.
+- When an improvement involves a judgement call (such as reframing an agent's workflow, refining scope boundaries or tightening rubric alignment), list each judgement call under `## Judgement calls — review these` in the pull request body with the files affected, the supporting evidence and the alternatives considered.
+- Never delete an agent, skill or prompt file, and never merge two files by deleting one: name consolidation or removal candidates under `## Consolidation Candidates` for a human to decide.
+- Never edit, recompile or delete the lab's `.github/workflows/self-improving-agents.md`, its compiled `.lock.yml`, or anything under `.github/workflows/`, and never change `gh_aw_schema_version` in `docs/_meta/registry.yaml`.
+- Never weaken, skip or delete any test to make a run pass.
 - A check you cannot run is a limitation to record, not something to skip silently or to invent findings for.
 - A watched source that `/tmp/gh-aw/agent/sources/manifest.json` lists as failed is a limitation too: record it in the `## Summary` section of the report and never guess what the source said.
 
@@ -308,15 +317,15 @@ Scan every agent, skill and prompt for these five signals, taken from the lab's 
 
 `self-improvement-report.md` has these sections, in this order:
 
-- `## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, mechanical fixes applied and non-mechanical concerns flagged.
-- `## Findings`: one subsection per drift signal, listing the file and what was found.
-- `## Consolidation Candidates`: duplicated-responsibility pairs, named but not merged.
+- `## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, direct non-protected updates applied, ready-to-apply `.github/` diffs proposed and consolidation candidates flagged.
+- `## Findings`: one subsection per drift signal, listing the file, what was found and the exact ready-to-apply diff for any protected `.github/{agents,skills,prompts}` improvement.
+- `## Consolidation Candidates`: duplicated-responsibility pairs or removal candidates, named for human review without deleting files.
 - `## Metadata`: run date, branch name and, if present, the content registry `schema_version`.
 
 ## Pull request
 
 - The pull requests that this upkeep must not duplicate are the ones that the lab's own scheduled self-improvement run opens (`automation/self-improve-*`, labelled `self-improving-agents`). The operating rules at the end say what to do with each match that `/tmp/gh-aw/agent/open-pr-dedup.json` lists: your own earlier pull request stays open and is no reason to skip, and a pull request of the lab's content audit is another upkeep.
-- Name the working branch `self-improve-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself. The pull request is a draft for a human to review.
+- Name the working branch `self-improve-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself. Propose all updates through the pull request safe output for human review; never merge.
 - Write a copy of the report to `/tmp/gh-aw/agent/self-improvement-report.md` before you call `create_pull_request`.
 - When nothing needs to change, record that outcome and do not open a pull request.
 
@@ -327,15 +336,9 @@ Read `/tmp/gh-aw/agent/run-context.json` before you start; the orchestrator wrot
 - When `extra_instructions` is not empty, follow it as well, after the instructions above and never in their place.
 - When `dry_run` is `true`, do not call `create_pull_request`. Do the same evaluation and write the pull request you would have proposed (branch, title, body, draft, labels, reviewers and the files it changes) into `/tmp/gh-aw/agent/dry-run-proposal.json`.
 
-## Upkeep strategy: code-quality-and-improvement-scan
+## Change policy: judgement-and-flag
 
-Scan the target's code for quality improvements and produce suggestions; a project may open them as draft pull requests.
-
-Before you started, a read-only scan of the target's code wrote the work list for this strategy to `/tmp/gh-aw/agent/sources/changes.md`: numbered items under `## Test coverage gaps`, `## Static-analysis findings` and `## Lint and maintainability debt`, a bounded number of them, chosen by category priority and then by path. The scan is pattern-based and ran none of the target's code, so every item is a lead: read the code before you act on it, and treat an item that turns out to be no problem as not relevant. Resolve the items that this project's own build and verify commands can check, and list the others in the drift report. An implementation run has no such file: it starts from the drift report, which carries the items of that list.
-
-## Change policy: corrections-only
-
-Within the limits of the registration instructions, your pull request applies corrections only: a change where a corroborated source contradicts what this repository says. Source-backed additions (content that the sources announce and this repository does not cover yet) and judgement calls are not applied, and are never listed under `## Recommended`: list them under `## For a human`, which the implementation of the report leaves alone.
+Within the limits of the registration instructions, your pull request applies source-backed corrections, additions and judgement calls: a correction is a change where a corroborated source contradicts what this repository says, an addition is content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note), and a judgement call is a change that a source supports but that needs a choice which the source does not make for you. Whenever the pull request makes a judgement call, its body has a `## Judgement calls — review these` heading that lists each judgement call with the files that you changed, the source and the alternatives that you considered.
 
 ## Watched sources
 
@@ -348,7 +351,7 @@ Snapshots of these pages are in `/tmp/gh-aw/agent/sources/` (see `manifest.json`
 
 ## What changed since the last run
 
-Start with `/tmp/gh-aw/agent/sources/changes.md`. It begins with the work list of this project's upkeep strategy, which a scan of this repository's code wrote before you started: numbered items under `## Test coverage gaps`, `## Static-analysis findings` and `## Lint and maintainability debt`, a bounded number of them, chosen by category priority and then by path; `/tmp/gh-aw/agent/sources/code-quality-scan.json` counts every finding, the ones that the list leaves out included. The watched sources follow between the markers `<!-- watched-sources:begin -->` and `<!-- watched-sources:end -->`: the changelog, feed and release entries that are new since the last successful run, each once with the sources that list it, the pages and cited pages whose text changed, with the files of this repository that cite them, and the sources that could not be fetched.
+Start with `/tmp/gh-aw/agent/sources/changes.md`. It compares this run's snapshots with the watch index of the last successful run (its first line names that run, or says that there is none and why) and lists the changelog, feed and release entries that are new since then, each once with the sources that list it, the pages and cited pages whose text changed, with the files of this repository that cite them, and the sources that could not be fetched.
 
 When a source's first page lists none of the entries that the baseline knew, the snapshot step has read its older pages until one does, up to a limit; a source that still does not reach the baseline is listed under `## Possible gaps` with the period that neither run saw. Open the older pages of that source for that period yourself, decide those entries as well, and name the gap under `## Limitations` when you cannot.
 
@@ -356,14 +359,13 @@ That list is your work list, and every item of it gets a decision. Triage each i
 
 ## Drift report
 
-File a drift report when at least one item of the work list is recommended, could not be confirmed or is left for a human, or when this run has a limitation that a human has to know about: a source that could not be fetched, or a possible gap that you could not close. File it with exactly one `create_issue` call; a human reads it, and filing it starts its implementation: a run of the workflow `implement-self-improving-agents` researches every item under `## Recommended` and `## Could not confirm` again and opens one pull request that closes the report, starting from the report alone. Title it `Drift report: self-improving-agents YYYY-MM-DD` with the current UTC date (the `[sdlc-drift] ` prefix is added for you). When there is nothing of that kind (every item is not relevant or applied by your pull request, every source was fetched and every gap closed), file no report: call `noop` with one line that says how many items you triaged and which baseline you compared with. Your pull request lists the items that it applies; the report does not list them again.
+File a drift report when at least one item of the work list is recommended or could not be confirmed, or when this run has a limitation that a human has to know about: a source that could not be fetched, or a possible gap that you could not close. File it with exactly one `create_issue` call; a human reads it, and filing it starts its implementation: a run of the workflow `implement-self-improving-agents` researches every item under `## Recommended` and `## Could not confirm` again and opens one pull request that closes the report, starting from the report alone. Title it `Drift report: self-improving-agents YYYY-MM-DD` with the current UTC date (the `[sdlc-drift] ` prefix is added for you). When there is nothing of that kind (every item is not relevant or applied by your pull request, every source was fetched and every gap closed), file no report: call `noop` with one line that says how many items you triaged and which baseline you compared with. Your pull request lists the items that it applies; the report does not list them again.
 
-When the registration instructions above define a report of their own (such as `docs/_meta/audit-report.md` or `self-improvement-report.md`), write that report as they say on every run, a dry run and a run that changes nothing included, because the checks that run after you look for it; the body of the issue is that report followed by the sections below other than `## Summary`. Otherwise the body has these sections, in this order, and leaves out `## Recommended`, `## Could not confirm` and `## For a human` when they would be empty:
+When the registration instructions above define a report of their own (such as `docs/_meta/audit-report.md` or `self-improvement-report.md`), write that report as they say on every run, a dry run and a run that changes nothing included, because the checks that run after you look for it; the body of the issue is that report followed by the sections below other than `## Summary`. Otherwise the body has these sections, in this order, and leaves out `## Recommended` and `## Could not confirm` when they would be empty:
 
 - `## Summary`: the baseline run, what changed upstream since then and what this run did, including the pull request that it opened, if any, and one line that counts the items that you triaged as not relevant (never list them).
-- `## Recommended`: a task list (`- [ ] `) of the corrections that this run did not change and should be changed, where a corroborated source contradicts this repository. Each item says what to change, names the files that it concerns and links its source.
+- `## Recommended`: a task list (`- [ ] `) of the corrections, additions and judgement calls that this run did not change and should be changed: corrections, where a corroborated source contradicts this repository; additions, content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note); and judgement calls, changes that a source supports but that need a choice which the source does not make for you. Each item says what to change, names the files that it concerns and links its source.
 - `## Could not confirm`: a task list (`- [ ] `) of the claims that you could not corroborate, each with its source, what stopped you and the files that it would concern.
-- `## For a human`: a list of source-backed additions and judgement calls left for a human reviewer, each with what the source announces, the files that it concerns and its source.
 - `## Limitations`: the sources that could not be fetched, the possible gaps that you could not close and the checks that could not run.
 
 Call `create_pull_request` before `create_issue` and name the pull request in the report. In a dry run call neither: `/tmp/gh-aw/agent/dry-run-proposal.json` exists already with `null` under `proposal` and `report`; replace the `null` of `report` with the report that you would have filed, `{ "title": ..., "body": ... }`, using the edit tool: the shell of this workflow refuses a redirection or a heredoc. Leave it `null` when you would have filed none.

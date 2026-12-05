@@ -28,7 +28,7 @@ export const S2_ROOT = fileURLToPath(new URL("../", import.meta.url));
 export const FIXTURES = path.join(S2_ROOT, "fixtures");
 export const WORKFLOWS = ".github/workflows";
 /** The preset's drift workflows: the project key of each. */
-export const DRIFT_KEYS = ["gh-admin-msft", "copilot-lab", "self-improving-agents", "ai-cost-oracle"];
+export const DRIFT_KEYS = ["gh-admin-msft", "copilot-lab", "self-improving-agents", "portfolio", "ai-cost-oracle"];
 
 export const fixture = (...parts) => path.join(FIXTURES, ...parts);
 export const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));

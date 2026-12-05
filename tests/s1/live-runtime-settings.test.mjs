@@ -54,20 +54,28 @@ test("ae32bf1: drift-gh-admin-msft installs the dependencies of its target after
   assert.ok(at < steps.findIndex(isAgentStep), "and before the step that executes the agent");
 });
 
-test("ae32bf1: the drift workflows of the projects that did not ask for the install keep their pre-agent pipeline without target npm install (5 steps baseline; +1 E5 scanner step for self-improving-agents)", () => {
-  for (const [key, expectedSteps, scannerScript] of [
-    ["copilot-lab", 5, null],
-    ["self-improving-agents", 6, "scan-code-quality.mjs"],
-    ["ai-cost-oracle", 5, null],
-  ]) {
+test("ae32bf1: drift-portfolio runs the E5 dependency scanner before uploading the watch index and installs its target dependencies before the agent starts", () => {
+  const portfolioInstall = { name: "Install target checkout dependencies for in-sandbox validation", "working-directory": "portfolio", run: "npm ci --ignore-scripts" };
+  for (const [label, workflow] of versions("drift-portfolio.md")) {
+    const { install, rest: steps } = splitFactoryInstall(workflow.frontmatter["pre-agent-steps"]);
+    assert.equal(install.length, 1, `${label}: the engine install comes first`);
+    assert.equal(steps.length, 7, label);
+    assert.ok(steps[3].run.includes("snapshot-watch-sources.mjs"), `${label}: snapshot is fourth`);
+    assert.ok(steps[4].run.includes("scan-dependencies.mjs"), `${label}: E5 dependency scanner follows snapshot`);
+    assert.equal(steps[5].name, UPLOAD_STEP_NAME, `${label}: upload follows dependency scanner`);
+    assert.deepEqual(steps[6], portfolioInstall, label);
+  }
+  const steps = agentSteps("drift-portfolio");
+  const at = steps.findIndex((step) => step.name === portfolioInstall.name);
+  assert.ok(at > 0 && at < steps.findIndex(isAgentStep), "the lock installs target deps before running the agent");
+});
+
+test("ae32bf1: the drift workflows of the projects that did not ask for the install keep their five pre-agent steps without target npm install", () => {
+  for (const key of ["copilot-lab", "self-improving-agents", "ai-cost-oracle"]) {
     for (const [label, workflow] of versions(`drift-${key}.md`)) {
       const { install, rest } = splitFactoryInstall(workflow.frontmatter["pre-agent-steps"]);
       assert.equal(install.length, 1, `${key} ${label}: the engine install comes first`);
-      assert.equal(rest.length, expectedSteps, `${key} ${label}`);
-      if (scannerScript) {
-        assert.ok(String(rest[4].run ?? "").includes(scannerScript), `${key} ${label}: E5 scanner runs before uploading the watch index`);
-        assert.equal(rest[5].name, UPLOAD_STEP_NAME, `${key} ${label}: watch index upload follows the scanner`);
-      }
+      assert.equal(rest.length, 5, `${key} ${label}`);
     }
     assert.equal(agentSteps(`drift-${key}`).some((step) => step.run === "npm ci --ignore-scripts" && step["working-directory"] !== undefined), false, `${key}: the lock installs nothing`);
   }
@@ -144,7 +152,7 @@ const DRIFT_PROJECTS = presetManifest().projects.filter((project) => project.dri
 const tokenSteps = (id, job) => lockOf(id).jobs[job].steps.filter((step) => step.id === "safe-outputs-app-token");
 
 test("43926158616: the safe-outputs token of every drift and implementation workflow is minted for the target repository alone, so a target of another owner never makes it ask for the central repository", () => {
-  assert.deepEqual(DRIFT_PROJECTS.map((project) => project.projectKey), ["gh-admin-msft", "copilot-lab", "self-improving-agents", "ai-cost-oracle"]);
+  assert.deepEqual(DRIFT_PROJECTS.map((project) => project.projectKey), ["gh-admin-msft", "copilot-lab", "self-improving-agents", "portfolio", "ai-cost-oracle"]);
   assert.ok(DRIFT_PROJECTS.some((project) => project.repo.startsWith("ms-mfg-community/")), "the preset has targets of another owner, the case that failed");
   for (const project of DRIFT_PROJECTS) {
     const name = project.repo.split("/")[1];
@@ -211,7 +219,7 @@ const CONCLUSION_SCRIPTS = [...APP_ONLY_CONCLUSION_SCRIPTS, ...FALLBACK_CONCLUSI
 test("43926158616 (AC69): the central-repository writes of the conclusion job are given up by every drift and implementation workflow, those of a target with the central owner included, and escalate_failure is what still reports a failed run there", () => {
   const central = presetManifest().projects.find((project) => project.projectKey === "ai-sdlc").repo;
   const sameOwner = DRIFT_PROJECTS.filter((project) => project.repo.split("/")[0] === central.split("/")[0]);
-  assert.deepEqual(sameOwner.map((project) => project.projectKey), ["gh-admin-msft", "ai-cost-oracle"], "two targets have the central repository's owner: their tokens could have kept the central repository, and give it up like the others");
+  assert.deepEqual(sameOwner.map((project) => project.projectKey), ["gh-admin-msft", "portfolio", "ai-cost-oracle"], "three targets have the central repository's owner: their tokens could have kept the central repository, and give it up like the others");
   for (const project of DRIFT_PROJECTS) {
     for (const id of [`drift-${project.projectKey}`, `implement-${project.projectKey}`]) {
       const lock = lockOf(id);
@@ -279,7 +287,7 @@ test("43933185358: every mechanical cascade lets its agent run command -v, in th
 
 test("QA: every rendered and compiled drift or cascade disables automatic failure issues and carries the generated-bundle patch limit", () => {
   const names = [...rendered.files.keys()].filter((name) => /\/(?:drift-|cascade-(?:ai-|mechanical-)).*\.md$/.test(name));
-  assert.equal(names.length, 10, "all four drift and six cascade workflows are covered");
+  assert.equal(names.length, 11, "all five drift and six cascade workflows are covered");
   for (const name of names) {
     const id = name.split("/").pop().replace(/\.md$/, "");
     for (const [label, workflow] of versions(`${id}.md`)) {
@@ -304,4 +312,38 @@ test("QA: every rendered and compiled drift or cascade disables automatic failur
       assert.equal(JSON.parse(configs[0].env[key]).create_pull_request.max_patch_size, 10240, `${id}: ${key} enforces the same patch limit`);
     }
   }
+});
+
+test("PR 2 FinOps, model pins and protected-files: opus, budgets (2000/10000/1000) and top-level protectedFilesExclude reach the rendered workflows and compiled locks while package.json/package-lock.json stay blocked on sdlc-onboard", () => {
+  const opusIds = [
+    ...DRIFT_PROJECTS.flatMap((project) => [`drift-${project.projectKey}`, `implement-${project.projectKey}`]),
+    "cascade-ai-copilot-lab",
+    "cascade-ai-pipeline-showcase",
+  ];
+  for (const id of opusIds) {
+    for (const [label, workflow] of versions(`${id}.md`)) {
+      assert.equal(workflow.frontmatter.engine.model, "opus", `${id} ${label}: engine.model`);
+    }
+    const first = readText(abs(W, `${id}.lock.yml`)).split("\n")[0];
+    assert.ok(first.includes('"agent_model":"opus"'), `${id}: compiled lock pins agent_model opus`);
+  }
+  const allWorkflows = [...rendered.files.keys()].filter((file) => file.endsWith(".md")).map((file) => file.split("/").pop().replace(/\.md$/, ""));
+  assert.equal(allWorkflows.length, 17);
+  for (const id of allWorkflows) {
+    const workflow = readWorkflow(`${id}.md`);
+    assert.equal(workflow.frontmatter["max-ai-credits"], 2000, `${id}: max-ai-credits`);
+    assert.equal(workflow.frontmatter["max-daily-ai-credits"], 10000, `${id}: max-daily-ai-credits`);
+    assert.equal(workflow.frontmatter["safe-outputs"]["threat-detection"]["max-ai-credits"], 1000, `${id}: threat-detection max-ai-credits`);
+    const lockText = readText(abs(W, `${id}.lock.yml`));
+    assert.ok(lockText.includes('GH_AW_MAX_DAILY_AI_CREDITS: "10000"'), `${id}: lock carries daily budget`);
+    assert.ok(lockText.includes('GH_AW_MAX_AI_CREDITS="1000"') || lockText.includes('GH_AW_MAX_AI_CREDITS: "1000"'), `${id}: lock carries detection budget`);
+  }
+  // Security boundary: sdlc-onboard opens PRs against this central orchestrator repository whose package.json pins ai-sdlc-factory.
+  // Keeping package.json and package-lock.json out of top-level protectedFilesExclude keeps them hard-blocked in sdlc-onboard.lock.yml.
+  const onboardConfigs = lockOf("sdlc-onboard").jobs.safe_outputs.steps.filter((step) => Object.hasOwn(step.env ?? {}, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"));
+  assert.equal(onboardConfigs.length, 1);
+  const onboardHandler = JSON.parse(onboardConfigs[0].env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).create_pull_request;
+  assert.equal(onboardHandler.protected_files_policy, "blocked");
+  assert.ok(onboardHandler.protected_files.includes("package.json"), "sdlc-onboard keeps package.json hard-blocked");
+  assert.ok(onboardHandler.protected_files.includes("package-lock.json"), "sdlc-onboard keeps package-lock.json hard-blocked");
 });

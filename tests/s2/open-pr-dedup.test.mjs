@@ -35,17 +35,35 @@ const CONVENTIONS = {
   ],
   strategyUpkeep: { "content-and-docs-sync": "weekly-audit", "code-quality-and-improvement-scan": "self-improve" },
 };
-const IMPLEMENT_KEYS = ["gh-admin-msft", "copilot-lab", "self-improving-agents"];
+const IMPLEMENT_KEYS = ["gh-admin-msft", "copilot-lab", "self-improving-agents", "portfolio", "ai-cost-oracle"];
 const STEP = "Deduplicate open pull requests";
+const SELF_IMPROVE_DEDUPE = {
+  upkeeps: CONVENTIONS.upkeeps,
+  strategyUpkeep: { "content-and-docs-sync": "weekly-audit", custom: "self-improve" },
+};
+const PORTFOLIO_DEDUPE = {
+  upkeeps: [
+    { id: "cascade", branchPrefixes: ["sdlc/cascade-"], labels: ["sdlc-cascade"] },
+    { id: "dependency-modernization", branchPrefixes: ["automation/modernize-", "sdlc/modernize-"], labels: ["dependency-modernization"] },
+  ],
+  strategyUpkeep: { "dependency-and-pattern-modernization": "dependency-modernization" },
+};
 
-test("E3: sdlc.yaml carries the conventions once, at the top level of the fleet, and no project overrides them", () => {
+test("E3: sdlc.yaml carries the fleet conventions at the top level and overrides only self-improving-agents (custom -> self-improve) and portfolio (cascade vs modernization)", () => {
   const manifest = presetManifest();
   assert.deepEqual(manifest.dedupe, CONVENTIONS);
-  for (const project of manifest.projects) assert.equal("dedupe" in project.driftAudit, false, `${project.projectKey} has no block of its own, so the fleet's applies`);
+  for (const project of manifest.projects) {
+    if (project.projectKey === "self-improving-agents") assert.deepEqual(project.driftAudit.dedupe, SELF_IMPROVE_DEDUPE);
+    else if (project.projectKey === "portfolio") assert.deepEqual(project.driftAudit.dedupe, PORTFOLIO_DEDUPE);
+    else assert.equal("dedupe" in project.driftAudit, false, `${project.projectKey} has no block of its own, so the fleet's applies`);
+  }
 });
 
-test("E3: the engine's reader gives every drift project that block, which is what the dedupe step reads through --project", async () => {
-  for (const key of DRIFT_KEYS) assert.deepEqual(await readProjectDedupe({ manifestPath: abs("sdlc.yaml"), projectKey: key }), CONVENTIONS, key);
+test("E3: the engine's reader gives each drift project its effective dedupe block, which is what the dedupe step reads through --project", async () => {
+  for (const key of DRIFT_KEYS) {
+    const expected = key === "self-improving-agents" ? SELF_IMPROVE_DEDUPE : key === "portfolio" ? PORTFOLIO_DEDUPE : CONVENTIONS;
+    assert.deepEqual(await readProjectDedupe({ manifestPath: abs("sdlc.yaml"), projectKey: key }), expected, key);
+  }
 });
 
 for (const key of DRIFT_KEYS) {
@@ -68,11 +86,12 @@ for (const key of IMPLEMENT_KEYS) {
   });
 }
 
-test("AC10: the preset's two lab workflows are told apart by the strategy, and the strategies map to the upkeeps of the lab's own schedules", () => {
+test("AC10: the preset's two lab workflows are told apart by their strategies, and each strategy maps to its lab schedule upkeep", async () => {
   assert.equal(driftPreset("copilot-lab").driftAudit.upkeepStrategy, "content-and-docs-sync");
-  assert.equal(driftPreset("self-improving-agents").driftAudit.upkeepStrategy, "code-quality-and-improvement-scan");
+  assert.equal(driftPreset("self-improving-agents").driftAudit.upkeepStrategy, "custom");
   assert.equal(upkeepOfStrategy(BLOCK, driftPreset("copilot-lab").driftAudit.upkeepStrategy), "weekly-audit");
-  assert.equal(upkeepOfStrategy(BLOCK, driftPreset("self-improving-agents").driftAudit.upkeepStrategy), "self-improve");
+  const selfImproveBlock = await readProjectDedupe({ manifestPath: abs("sdlc.yaml"), projectKey: "self-improving-agents" });
+  assert.equal(upkeepOfStrategy(selfImproveBlock, driftPreset("self-improving-agents").driftAudit.upkeepStrategy), "self-improve");
 });
 
 for (const key of DRIFT_KEYS) {
@@ -259,7 +278,7 @@ const out = () => path.join(tempDir("sdlc-s2-dedupe-"), "agent");
 const report = (directory, name = "open-pr-dedup.json") => JSON.parse(fs.readFileSync(path.join(directory, name), "utf8"));
 const base = (key) => ["--target-repo", `${OWNER}/${REPO}`, "--project", key];
 
-for (const key of DRIFT_KEYS) {
+for (const key of DRIFT_KEYS.filter((candidate) => candidate !== "portfolio")) {
   test(`AC10: with --project ${key} the heads automation/weekly-audit-*, automation/self-improve-* and sdlc/* and the two labels are recorded, feature/x is not`, async () => {
     const directory = out();
     const fake = listing();
@@ -316,7 +335,7 @@ test("AC10: a project that the manifest does not have, and a manifest that canno
 // workflow does about it (decision).
 
 const WEEKLY = { closeOlderKey: "sdlc-drift-copilot-lab", strategy: "content-and-docs-sync", upkeep: "weekly-audit", project: "copilot-lab" };
-const IMPROVE = { closeOlderKey: "sdlc-drift-self-improving-agents", strategy: "code-quality-and-improvement-scan", upkeep: "self-improve", project: "self-improving-agents" };
+const IMPROVE = { closeOlderKey: "sdlc-drift-self-improving-agents", strategy: "custom", upkeep: "self-improve", project: "self-improving-agents" };
 const marked = (key) => `Proposed changes.\n\n<!-- gh-aw-close-key: ${key} -->\n`;
 const owned = (number, ref, key, labels = []) => ({ ...pull(number, ref, labels), body: marked(key) });
 const FLEET = [
@@ -393,12 +412,35 @@ test("AC10 and AC45: with --implementation every pull request of the fleet is no
   assert.deepEqual(decisions(weekly.directory), { 21: "other:ignore", 22: "other:ignore", 23: "other:skip", 24: "other:ignore", 25: "other:ignore", 27: "other:ignore" }, "the lab's own audit is the one duplicate of an audit report's implementation");
   assert.equal(report(weekly.directory).matches.find((match) => match.number === 27).belongsTo, "implementation");
   assert.deepEqual({ duplicate: report(weekly.directory).duplicate, implementation: report(weekly.directory).implementation, closeOlderKey: report(weekly.directory).closeOlderKey }, { duplicate: true, implementation: true, closeOlderKey: null });
-  const improve = await implementationRun("code-quality-and-improvement-scan", fleet, "self-improving-agents");
+  const improve = await implementationRun("custom", fleet, "self-improving-agents");
   assert.deepEqual(decisions(improve.directory), { 21: "other:ignore", 22: "other:ignore", 23: "other:ignore", 24: "other:skip", 25: "other:ignore", 27: "other:ignore" });
   const onlyFleet = await implementationRun("content-and-docs-sync", [FLEET[0], FLEET[1], FLEET[4], fleet.at(-1)]);
   assert.equal(report(onlyFleet.directory).duplicate, false, "drift pull requests, other implementations and other sdlc/ pull requests never stop an implementation");
   const both = await invoke(run, ["--out", out(), ...base("copilot-lab"), "--close-older-key", "sdlc-drift-x", "--implementation"], { env: env(), fetch: listing(fleet) });
   assert.equal(both.code, 2, "the key of a drift workflow and --implementation name two different workflows");
+});
+
+test("AC10: drift-portfolio ignores open sdlc/cascade-* PRs and its own earlier PRs, while skipping duplicate automation/modernize-* PRs", async () => {
+  const portfolioWorkflow = { closeOlderKey: "sdlc-drift-portfolio", strategy: "dependency-and-pattern-modernization", project: "portfolio" };
+  const open = [
+    owned(31, "sdlc/modernize-2026-11-28", portfolioWorkflow.closeOlderKey, ["automated", "sdlc-drift", "needs-review"]),
+    pull(32, "sdlc/cascade-ghec-admin", ["automated", "sdlc-cascade", "needs-review"]),
+    pull(33, "sdlc/cascade-copilot-lab", ["automated", "sdlc-cascade", "needs-review"]),
+  ];
+  const noDup = out();
+  const resNoDup = await invoke(run, ["--out", noDup, "--target-repo", `${OWNER}/${REPO}`, ...flags(portfolioWorkflow)], { env: env(), fetch: listing(open) });
+  assert.equal(resNoDup.code, 0, resNoDup.stderr);
+  assert.deepEqual(decisions(noDup), { 31: "own:ignore", 32: "other:ignore", 33: "other:ignore" });
+  assert.equal(report(noDup).duplicate, false, "open cascade PRs do not block portfolio modernization");
+
+  const withDup = out();
+  const resDup = await invoke(run, ["--out", withDup, "--target-repo", `${OWNER}/${REPO}`, ...flags(portfolioWorkflow)], {
+    env: env(),
+    fetch: listing([...open, pull(34, "automation/modernize-2026-12-04", ["dependency-modernization"])]),
+  });
+  assert.equal(resDup.code, 0, resDup.stderr);
+  assert.deepEqual(decisions(withDup), { 31: "own:ignore", 32: "other:ignore", 33: "other:ignore", 34: "other:skip" });
+  assert.equal(report(withDup).duplicate, true, "a matching external modernization PR is skipped");
 });
 
 test("AC10 and AC45: the implementation pull request of an earlier drift report is no duplicate for a known drift workflow, whatever its upkeep, and without the workflow's key it is skipped for like any other", async () => {
