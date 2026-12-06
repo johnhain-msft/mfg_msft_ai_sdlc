@@ -81,7 +81,7 @@ test("AC17: every preset driftAudit block has exactly the keys of AC1 (and the o
     assert.deepEqual(Object.keys(project.driftAudit).filter((key) => !OPTIONAL_KEYS.includes(key)).sort(), AUDIT_KEYS, project.projectKey);
     assert.equal("agentSandbox" in project.driftAudit, ["gh-admin-msft", "copilot-lab", "portfolio", "ai-cost-oracle"].includes(project.projectKey), project.projectKey);
     assert.equal("stagedScripts" in project.driftAudit, ["copilot-lab", "self-improving-agents"].includes(project.projectKey), `${project.projectKey}: the two projects that run the lab validator stage it`);
-    assert.equal("dedupe" in project.driftAudit, project.projectKey === "portfolio", `${project.projectKey}: project-level dedupe override`);
+    assert.equal("dedupe" in project.driftAudit, ["self-improving-agents", "portfolio"].includes(project.projectKey), `${project.projectKey}: project-level dedupe override`);
     assert.equal("protectedFilesExclude" in project.driftAudit, project.projectKey === "self-improving-agents", `${project.projectKey}: per-project rooted dot-folder exclude`);
     assert.equal("model" in project.driftAudit, project.driftAudit.enabled, `${project.projectKey}: every enabled drift project pins a model`);
     assert.equal("remediationPolicy" in project.driftAudit, false, project.projectKey);

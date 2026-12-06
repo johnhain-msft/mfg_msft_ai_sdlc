@@ -37,6 +37,10 @@ const CONVENTIONS = {
 };
 const IMPLEMENT_KEYS = ["gh-admin-msft", "copilot-lab", "self-improving-agents", "portfolio", "ai-cost-oracle"];
 const STEP = "Deduplicate open pull requests";
+const SELF_IMPROVE_DEDUPE = {
+  upkeeps: CONVENTIONS.upkeeps,
+  strategyUpkeep: { "content-and-docs-sync": "weekly-audit", custom: "self-improve" },
+};
 const PORTFOLIO_DEDUPE = {
   upkeeps: [
     { id: "cascade", branchPrefixes: ["sdlc/cascade-"], labels: ["sdlc-cascade"] },
@@ -45,18 +49,19 @@ const PORTFOLIO_DEDUPE = {
   strategyUpkeep: { "dependency-and-pattern-modernization": "dependency-modernization" },
 };
 
-test("E3: sdlc.yaml carries the fleet conventions at the top level and overrides only portfolio (cascade vs modernization)", () => {
+test("E3: sdlc.yaml carries the fleet conventions at the top level and overrides only self-improving-agents (custom -> self-improve) and portfolio (cascade vs modernization)", () => {
   const manifest = presetManifest();
   assert.deepEqual(manifest.dedupe, CONVENTIONS);
   for (const project of manifest.projects) {
-    if (project.projectKey === "portfolio") assert.deepEqual(project.driftAudit.dedupe, PORTFOLIO_DEDUPE);
+    if (project.projectKey === "self-improving-agents") assert.deepEqual(project.driftAudit.dedupe, SELF_IMPROVE_DEDUPE);
+    else if (project.projectKey === "portfolio") assert.deepEqual(project.driftAudit.dedupe, PORTFOLIO_DEDUPE);
     else assert.equal("dedupe" in project.driftAudit, false, `${project.projectKey} has no block of its own, so the fleet's applies`);
   }
 });
 
 test("E3: the engine's reader gives each drift project its effective dedupe block, which is what the dedupe step reads through --project", async () => {
   for (const key of DRIFT_KEYS) {
-    const expected = key === "portfolio" ? PORTFOLIO_DEDUPE : CONVENTIONS;
+    const expected = key === "self-improving-agents" ? SELF_IMPROVE_DEDUPE : key === "portfolio" ? PORTFOLIO_DEDUPE : CONVENTIONS;
     assert.deepEqual(await readProjectDedupe({ manifestPath: abs("sdlc.yaml"), projectKey: key }), expected, key);
   }
 });
@@ -83,7 +88,7 @@ for (const key of IMPLEMENT_KEYS) {
 
 test("AC10: the preset's two lab workflows are told apart by their strategies, and each strategy maps to its lab schedule upkeep", async () => {
   assert.equal(driftPreset("copilot-lab").driftAudit.upkeepStrategy, "content-and-docs-sync");
-  assert.equal(driftPreset("self-improving-agents").driftAudit.upkeepStrategy, "code-quality-and-improvement-scan");
+  assert.equal(driftPreset("self-improving-agents").driftAudit.upkeepStrategy, "custom");
   assert.equal(upkeepOfStrategy(BLOCK, driftPreset("copilot-lab").driftAudit.upkeepStrategy), "weekly-audit");
   const selfImproveBlock = await readProjectDedupe({ manifestPath: abs("sdlc.yaml"), projectKey: "self-improving-agents" });
   assert.equal(upkeepOfStrategy(selfImproveBlock, driftPreset("self-improving-agents").driftAudit.upkeepStrategy), "self-improve");
@@ -330,7 +335,7 @@ test("AC10: a project that the manifest does not have, and a manifest that canno
 // workflow does about it (decision).
 
 const WEEKLY = { closeOlderKey: "sdlc-drift-copilot-lab", strategy: "content-and-docs-sync", upkeep: "weekly-audit", project: "copilot-lab" };
-const IMPROVE = { closeOlderKey: "sdlc-drift-self-improving-agents", strategy: "code-quality-and-improvement-scan", upkeep: "self-improve", project: "self-improving-agents" };
+const IMPROVE = { closeOlderKey: "sdlc-drift-self-improving-agents", strategy: "custom", upkeep: "self-improve", project: "self-improving-agents" };
 const marked = (key) => `Proposed changes.\n\n<!-- gh-aw-close-key: ${key} -->\n`;
 const owned = (number, ref, key, labels = []) => ({ ...pull(number, ref, labels), body: marked(key) });
 const FLEET = [
@@ -407,7 +412,7 @@ test("AC10 and AC45: with --implementation every pull request of the fleet is no
   assert.deepEqual(decisions(weekly.directory), { 21: "other:ignore", 22: "other:ignore", 23: "other:skip", 24: "other:ignore", 25: "other:ignore", 27: "other:ignore" }, "the lab's own audit is the one duplicate of an audit report's implementation");
   assert.equal(report(weekly.directory).matches.find((match) => match.number === 27).belongsTo, "implementation");
   assert.deepEqual({ duplicate: report(weekly.directory).duplicate, implementation: report(weekly.directory).implementation, closeOlderKey: report(weekly.directory).closeOlderKey }, { duplicate: true, implementation: true, closeOlderKey: null });
-  const improve = await implementationRun("code-quality-and-improvement-scan", fleet, "self-improving-agents");
+  const improve = await implementationRun("custom", fleet, "self-improving-agents");
   assert.deepEqual(decisions(improve.directory), { 21: "other:ignore", 22: "other:ignore", 23: "other:ignore", 24: "other:skip", 25: "other:ignore", 27: "other:ignore" });
   const onlyFleet = await implementationRun("content-and-docs-sync", [FLEET[0], FLEET[1], FLEET[4], fleet.at(-1)]);
   assert.equal(report(onlyFleet.directory).duplicate, false, "drift pull requests, other implementations and other sdlc/ pull requests never stop an implementation");

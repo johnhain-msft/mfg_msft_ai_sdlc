@@ -70,13 +70,12 @@ test("ae32bf1: drift-portfolio runs the E5 dependency scanner before uploading t
   assert.ok(at > 0 && at < steps.findIndex(isAgentStep), "the lock installs target deps before running the agent");
 });
 
-test("ae32bf1: the drift workflows of the projects that did not ask for the install keep their pre-agent steps (5 for custom/docs-sync, 6 with E5 code-quality scan for self-improving-agents) without target npm install", () => {
-  for (const [key, expectedSteps] of [["copilot-lab", 5], ["self-improving-agents", 6], ["ai-cost-oracle", 5]]) {
+test("ae32bf1: the drift workflows of the projects that did not ask for the install keep their five pre-agent steps without target npm install", () => {
+  for (const key of ["copilot-lab", "self-improving-agents", "ai-cost-oracle"]) {
     for (const [label, workflow] of versions(`drift-${key}.md`)) {
       const { install, rest } = splitFactoryInstall(workflow.frontmatter["pre-agent-steps"]);
       assert.equal(install.length, 1, `${key} ${label}: the engine install comes first`);
-      assert.equal(rest.length, expectedSteps, `${key} ${label}`);
-      if (key === "self-improving-agents") assert.ok(rest[4].run.includes("scan-code-quality.mjs"), `${key} ${label}: E5 code-quality scanner runs before watch-index upload`);
+      assert.equal(rest.length, 5, `${key} ${label}`);
     }
     assert.equal(agentSteps(`drift-${key}`).some((step) => step.run === "npm ci --ignore-scripts" && step["working-directory"] !== undefined), false, `${key}: the lock installs nothing`);
   }
