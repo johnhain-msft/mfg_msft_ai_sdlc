@@ -44,8 +44,10 @@ test("the checkout keeps no credential, and the job installs the public engine d
 });
 
 test("the install step is the one that the generated jobs have: no token step and no git rewrites", () => {
-  const generated = readWorkflow("drift-copilot-lab.md").frontmatter["pre-agent-steps"].find((step) => step.run === "npm ci --ignore-scripts");
-  assert.ok(generated, "a generated job has the install step");
-  assert.deepEqual(steps[2].env, generated.env, "the environment of the step is the generated one");
+  const cascadeInstall = readWorkflow("cascade-ai-copilot-lab.md").frontmatter["pre-agent-steps"].find((step) => step.run === "npm ci --ignore-scripts");
+  assert.ok(cascadeInstall, "a generated non-SDK job has the plain install step");
+  assert.deepEqual(steps[2].env, cascadeInstall.env, "the environment of the step is the generated one");
   assert.equal(steps[2].env, undefined);
+  const driftInstall = readWorkflow("drift-copilot-lab.md").frontmatter["pre-agent-steps"][0];
+  assert.ok(driftInstall?.run?.includes("npm ci --ignore-scripts") && driftInstall.env === undefined, "drift SDK-preserving install also has no token step or git rewrites");
 });

@@ -15,7 +15,7 @@ day: 1
 One live instance, one public engine: declarative fleet upkeep and downstream cascade on GitHub Actions and `gh-aw v1.2.2`.
 
 :::chips
-- ai-sdlc-factory v0.3.0 Engine
+- ai-sdlc-factory v0.3.1 Engine
 - Zero External Servers
 - Human-Merged PRs
 :::

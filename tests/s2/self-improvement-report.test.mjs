@@ -62,19 +62,18 @@ test("AC33: the prompt asks for self-improvement-report.md with its four section
   assert.match(text, /self-improvement-report\.md/);
   assert.match(text, /written to `docs\/_meta\/self-improvement-report\.md` and attached in the pull request body/);
   for (const section of ["Summary", "Findings", "Consolidation Candidates", "Metadata"]) assert.ok(text.includes(`\`## ${section}\``), `## ${section}`);
-  assert.match(text, /`## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, direct non-protected updates applied, ready-to-apply `\.github\/` diffs proposed and consolidation candidates flagged/);
+  assert.match(text, /`## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, direct improvements applied and consolidation candidates flagged/);
   assert.match(text, /`## Findings`: one subsection per drift signal/);
   assert.match(text, /`## Consolidation Candidates`: duplicated-responsibility pairs or removal candidates, named for human review without deleting files/);
   assert.match(text, /`## Metadata`: run date, branch name and, if present, the content registry `schema_version`/);
 });
 
-test("AC33: the prompt forbids edits to the lab's self-improving-agents workflow and its lock, respects .github/ protection, records a check that cannot run, and never merges", () => {
+test("AC33: the prompt forbids edits to the lab's self-improving-agents workflow and its lock, scopes .github/ edits to agents/skills/prompts, records a check that cannot run, and never merges", () => {
   const text = body();
   assert.match(text, /Never edit, recompile or delete the lab's `\.github\/workflows\/self-improving-agents\.md`, its compiled `\.lock\.yml`, or anything under `\.github\/workflows\/`/);
-  assert.match(text, /Do not edit any file under `\.github\/`/);
+  assert.match(text, /Apply substantive, corroborated improvements directly to `\.github\/agents\/\*\*`, `\.github\/skills\/\*\*`, `\.github\/prompts\/\*\*`/);
   assert.match(text, /A check you cannot run is a limitation to record, not something to skip silently or to invent findings for/);
   assert.match(text, /never merge/i);
-  assert.match(text, /exact, ready-to-apply diff/);
   assert.match(text, /Propose all updates through the pull request safe output for human review/);
 });
 

@@ -36,7 +36,13 @@ export const readWorkflow = (name) => parseWorkflow(readText(abs(WORKFLOWS, name
  * the `npm ci --ignore-scripts` that follows it, and what is left. A fleet whose engine is public has the install step alone.
  */
 export function splitFactoryInstall(steps) {
-  const count = steps[0]?.id === "factory_token" ? 2 : steps[0]?.run === "npm ci --ignore-scripts" ? 1 : 0;
+  const isBarePublicInstall = (step) =>
+    step !== undefined &&
+    step.name === undefined &&
+    step["working-directory"] === undefined &&
+    typeof step.run === "string" &&
+    (step.run === "npm ci --ignore-scripts" || (step.run.includes("gh-aw-sdk-") && step.run.includes("npm ci --ignore-scripts")));
+  const count = steps[0]?.id === "factory_token" ? 2 : isBarePublicInstall(steps[0]) ? 1 : 0;
   return { install: steps.slice(0, count), rest: steps.slice(count) };
 }
 

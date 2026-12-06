@@ -314,7 +314,7 @@ test("QA: every rendered and compiled drift or cascade disables automatic failur
   }
 });
 
-test("PR 2 FinOps, model pins and protected-files: opus, budgets (2000/10000/1000) and top-level protectedFilesExclude reach the rendered workflows and compiled locks while package.json/package-lock.json stay blocked on sdlc-onboard", () => {
+test("FinOps, model pins, detectionModel and protected-files: opus, detectionModel=detection, budgets (2000/10000/400), per-project rooted dot-folder excludes on self-improving-agents, and sdlc-onboard allowed-files isolation reach the rendered workflows and compiled locks", () => {
   const opusIds = [
     ...DRIFT_PROJECTS.flatMap((project) => [`drift-${project.projectKey}`, `implement-${project.projectKey}`]),
     "cascade-ai-copilot-lab",
@@ -333,17 +333,27 @@ test("PR 2 FinOps, model pins and protected-files: opus, budgets (2000/10000/100
     const workflow = readWorkflow(`${id}.md`);
     assert.equal(workflow.frontmatter["max-ai-credits"], 2000, `${id}: max-ai-credits`);
     assert.equal(workflow.frontmatter["max-daily-ai-credits"], 10000, `${id}: max-daily-ai-credits`);
-    assert.equal(workflow.frontmatter["safe-outputs"]["threat-detection"]["max-ai-credits"], 1000, `${id}: threat-detection max-ai-credits`);
+    assert.equal(workflow.frontmatter["safe-outputs"]["threat-detection"]["max-ai-credits"], 400, `${id}: threat-detection max-ai-credits`);
+    assert.deepEqual(workflow.frontmatter["safe-outputs"]["threat-detection"].engine, { id: "copilot", model: "detection" }, `${id}: threat-detection engine`);
     const lockText = readText(abs(W, `${id}.lock.yml`));
+    assert.ok(lockText.includes('"detection_agent_model":"detection"'), `${id}: lock pins detection_agent_model detection`);
     assert.ok(lockText.includes('GH_AW_MAX_DAILY_AI_CREDITS: "10000"'), `${id}: lock carries daily budget`);
-    assert.ok(lockText.includes('GH_AW_MAX_AI_CREDITS="1000"') || lockText.includes('GH_AW_MAX_AI_CREDITS: "1000"'), `${id}: lock carries detection budget`);
+    assert.ok(lockText.includes('GH_AW_MAX_AI_CREDITS="400"') || lockText.includes('GH_AW_MAX_AI_CREDITS: "400"'), `${id}: lock carries detection budget`);
+  }
+  // Per-project rooted excludes unlock .github/{agents,prompts,skills}/** only on self-improving-agents while keeping .github/workflows/ blocked.
+  const selfImproveConfigs = lockOf("drift-self-improving-agents").jobs.safe_outputs.steps.filter((step) => Object.hasOwn(step.env ?? {}, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"));
+  const selfImproveHandler = JSON.parse(selfImproveConfigs[0].env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).create_pull_request;
+  assert.equal(selfImproveHandler.protect_top_level_dot_folders, true);
+  for (const glob of [".github/agents/**", ".github/prompts/**", ".github/skills/**"]) {
+    assert.ok(selfImproveHandler.protected_files_path_exclude.includes(glob), `self-improving-agents lock includes ${glob}`);
   }
   // Security boundary: sdlc-onboard opens PRs against this central orchestrator repository whose package.json pins ai-sdlc-factory.
-  // Keeping package.json and package-lock.json out of top-level protectedFilesExclude keeps them hard-blocked in sdlc-onboard.lock.yml.
+  // It stays isolated via allowed-files (manifest YAML + instructions/**) and protected-files exclude: [].
   const onboardConfigs = lockOf("sdlc-onboard").jobs.safe_outputs.steps.filter((step) => Object.hasOwn(step.env ?? {}, "GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG"));
   assert.equal(onboardConfigs.length, 1);
   const onboardHandler = JSON.parse(onboardConfigs[0].env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG).create_pull_request;
   assert.equal(onboardHandler.protected_files_policy, "blocked");
+  assert.deepEqual(onboardHandler.allowed_files, ["*.yaml", "*.yml", "instructions/**"]);
   assert.ok(onboardHandler.protected_files.includes("package.json"), "sdlc-onboard keeps package.json hard-blocked");
   assert.ok(onboardHandler.protected_files.includes("package-lock.json"), "sdlc-onboard keeps package-lock.json hard-blocked");
 });
