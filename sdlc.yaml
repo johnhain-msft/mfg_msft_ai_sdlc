@@ -60,18 +60,22 @@ onboarding:
     - provenance.json
     - registry.yaml
 
-# Protected files excluded across drift and onboarding PRs (bare names accepted directly by gh-aw v1.2.2 aw.json).
-# package.json, package-lock.json, dot-folders (.github/, .claude-plugin/), CODEOWNERS, SECURITY.md and lock-file workflow guards remain hard-blocked.
+# Protected files excluded across drift and implementation PRs (bare names accepted directly by gh-aw v1.2.2 aw.json).
+# sdlc-onboard.md stays pinned to allowed-files (manifest YAML + instructions/**), and package.json, package-lock.json,
+# dot-folders (.github/, .claude-plugin/), CODEOWNERS, SECURITY.md and lock-file workflow guards remain hard-blocked
+# unless explicitly opted out on a specific project via rooted globs (for example /.github/agents/** on self-improving-agents).
 protectedFilesExclude:
   - README.md
   - pyproject.toml
 
+# Dedicated threat-detection model across the fleet so workflows pinning opus for the agent job do not inherit opus into detection.
+detectionModel: detection
+
 # Fleet-wide AI-credit guardrails for gh-aw v1.2.2 (per-run, daily per-workflow, and threat-detection ceilings).
-# detectionMaxAiCredits is sized for Opus while threat-detection inherits engine.model (separate detectionModel tracked for ai-sdlc-factory v0.3.1).
 budgets:
   maxAiCredits: 2000
   maxDailyAiCredits: 10000
-  detectionMaxAiCredits: 1000
+  detectionMaxAiCredits: 400
 
 projects:
   - projectKey: gh-admin-msft
@@ -229,10 +233,14 @@ projects:
     driftAudit:
       enabled: true
       schedule: "11 6 * * 3"
-      upkeepStrategy: custom
+      upkeepStrategy: code-quality-and-improvement-scan
       changePolicy: judgement-and-flag
       model: opus
-      instructions: Evaluate the lab's agents, skills and prompts for drift, update non-protected files directly, and deliver exact ready-to-apply diffs for protected .github/ agent, skill and prompt files in the self-improvement report and pull request body.
+      protectedFilesExclude:
+        - /.github/agents/**
+        - /.github/prompts/**
+        - /.github/skills/**
+      instructions: Evaluate the lab's agents, skills and prompts for drift, apply corroborated improvements directly under .github/agents/, .github/skills/, .github/prompts/ and non-protected lab files, and keep .github/workflows/ report-only and never modified.
       instructionsFile: instructions/self-improving-agents.md
       knowledgeSources:
         watchUrls:
@@ -259,25 +267,6 @@ projects:
               - -y
               - "@upstash/context7-mcp@latest"
       buildCommands: []
-      # Map custom -> self-improve so this workflow still distinguishes self-improvement PRs from the lab's weekly-audit PRs
-      # while avoiding the vendored wwwroot/Scripts/ jQuery noise from scan-code-quality.mjs.
-      dedupe:
-        upkeeps:
-          - id: weekly-audit
-            branchPrefixes:
-              - automation/weekly-audit-
-              - sdlc/weekly-audit-
-            labels:
-              - content-audit
-          - id: self-improve
-            branchPrefixes:
-              - automation/self-improve-
-              - sdlc/self-improve-
-            labels:
-              - self-improving-agents
-        strategyUpkeep:
-          content-and-docs-sync: weekly-audit
-          custom: self-improve
       # The same validator, staged and compared in the same way (this project runs it with --self-improve).
       stagedScripts:
         - scripts/validate-copilot-lab-audit.mjs

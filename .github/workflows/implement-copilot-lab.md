@@ -49,7 +49,18 @@ mcp-servers:
     type: http
     url: https://learn.microsoft.com/api/mcp
 pre-agent-steps:
-  - run: npm ci --ignore-scripts
+  - run: |-
+      set -euo pipefail
+      sdk_stash=""
+      trap 'if [ -n "$sdk_stash" ]; then rm -rf "$sdk_stash"; fi' EXIT
+      if [ -d node_modules ]; then
+        sdk_stash="$(mktemp -d "${RUNNER_TEMP:-/tmp}/gh-aw-sdk-XXXXXX")"
+        mv node_modules "$sdk_stash/node_modules"
+      fi
+      npm ci --ignore-scripts
+      if [ -n "$sdk_stash" ] && [ -d "$sdk_stash/node_modules" ]; then
+        node --input-type=module -e 'import fs from "node:fs"; import path from "node:path"; const [src, dst] = process.argv.slice(1); const has = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } }; const move = (a, b) => { try { fs.renameSync(a, b); } catch (e) { if (e.code !== "EXDEV") throw e; fs.cpSync(a, b, { recursive: true, verbatimSymlinks: true }); } }; fs.mkdirSync(dst, { recursive: true }); for (const e of fs.readdirSync(src)) { const s = path.join(src, e), d = path.join(dst, e); if (e.startsWith("@") || e === ".bin") { fs.mkdirSync(d, { recursive: true }); for (const c of fs.readdirSync(s)) { const sc = path.join(s, c), dc = path.join(d, c); if (!has(dc)) move(sc, dc); } } else if (!has(d)) { move(s, d); } }' "$sdk_stash/node_modules" node_modules
+      fi
   - name: Prepare run context
     env:
       CONFIGURED_TARGET_REPO: ms-mfg-community/day-in-the-life-copilot-lab
@@ -87,7 +98,10 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
-    max-ai-credits: 1000
+    max-ai-credits: 400
+    engine:
+      id: copilot
+      model: detection
   create-pull-request:
     target-repo: ms-mfg-community/day-in-the-life-copilot-lab
     title-prefix: "chore(sdlc-implement): "

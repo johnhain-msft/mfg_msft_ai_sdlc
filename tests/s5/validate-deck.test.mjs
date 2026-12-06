@@ -771,7 +771,7 @@ test("the briefing is public: no GitHub App id, no private-repository or collabo
     assert.doesNotMatch(text, /repositories are private|\bcollaborators?\b/i, `${file} still talks about private repositories or collaborators`);
   }
   const chips = content("slides", "01-overview-and-security.md").match(/:::chips\n([\s\S]*?)\n:::/)[1].split("\n");
-  assert.deepEqual(chips, ["- ai-sdlc-factory v0.3.0 Engine", "- Zero External Servers", "- Human-Merged PRs"]);
+  assert.deepEqual(chips, ["- ai-sdlc-factory v0.3.1 Engine", "- Zero External Servers", "- Human-Merged PRs"]);
   const spoken = content("script", "03-pilot-and-onboarding.md");
   for (const phrase of ["The orchestrator, the engine and the administration upstream are public", "the manifest says private is false", "plain npm ci that ignores install scripts", "No factory token is minted",
     "you set private to true instead", "mints a read token from the App", "three git config URL rewrites"]) assert.ok(spoken.includes(phrase), `the S5 script says: ${phrase}`);
@@ -780,9 +780,9 @@ test("the briefing is public: no GitHub App id, no private-repository or collabo
 
 test("the deck names the engine ai-sdlc-factory and its version, never the old reconcile.mjs, and is never behind the pin in package.json", () => {
   for (const { file, text } of everyContentFile()) assert.doesNotMatch(text, /reconcile\.mjs/, `${file} still names reconcile.mjs, which is now sdlc-reconcile of the engine`);
-  assert.ok(content("diagrams", "fleet-topology.html").includes("sdlc.yaml → sdlc-reconcile (ai-sdlc-factory v0.3.0)"), "the S1 band of the topology names the command and the engine version");
+  assert.ok(content("diagrams", "fleet-topology.html").includes("sdlc.yaml → sdlc-reconcile (ai-sdlc-factory v0.3.1)"), "the S1 band of the topology names the command and the engine version");
   const s1 = content("slides", "02-workstreams-and-cascade.md").split("\n---\n")[1];
-  for (const name of ["Instance · This Repo", "Engine · Public Package", "`ai-sdlc-factory v0.3.0`", "`sdlc-reconcile`", "`sdlc-bootstrap`", "`sdlc-onboard`", "`.github/workflows/`"]) assert.ok(s1.includes(name), `slide 5 lists ${name}`);
+  for (const name of ["Instance · This Repo", "Engine · Public Package", "`ai-sdlc-factory v0.3.1`", "`sdlc-reconcile`", "`sdlc-bootstrap`", "`sdlc-onboard`", "`.github/workflows/`"]) assert.ok(s1.includes(name), `slide 5 lists ${name}`);
   const script = content("script", "02-workstreams-and-cascade.md");
   for (const phrase of ["the instance, this repository", "a public package called ai-sdlc-factory", "plain npm ci"]) assert.ok(script.includes(phrase), `the S1 script says: ${phrase}`);
   // the engine version that the briefing documents is the one that package.json pins, or newer while the bump is in flight

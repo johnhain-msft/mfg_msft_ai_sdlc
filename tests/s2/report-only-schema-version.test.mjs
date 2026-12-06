@@ -433,12 +433,15 @@ test("AC22: through the rendered steps, an agent that commits a bump of the pinn
   }
 });
 
-for (const key of ["copilot-lab", "self-improving-agents"]) {
+for (const [key, expectedExclude] of [
+  ["copilot-lab", ["README.md", "pyproject.toml"]],
+  ["self-improving-agents", ["/.github/agents/**", "/.github/prompts/**", "/.github/skills/**", "README.md", "pyproject.toml"]],
+]) {
   test(`AC22: drift-${key}.md keeps exclude-lock-yml: true and protected-files blocked, with no exclude entry under .github/workflows/`, () => {
     const handler = driftWorkflow(key).frontmatter["safe-outputs"]["create-pull-request"];
     assert.equal(handler["exclude-lock-yml"], true);
     assert.equal(handler["protected-files"].policy, "blocked");
-    assert.deepEqual(handler["protected-files"].exclude, ["README.md", "pyproject.toml"]);
+    assert.deepEqual(handler["protected-files"].exclude, expectedExclude);
     for (const entry of handler["protected-files"].exclude) assert.equal(/\.github\/workflows/.test(entry), false, entry);
     assert.equal("allow-workflows" in handler, false);
   });

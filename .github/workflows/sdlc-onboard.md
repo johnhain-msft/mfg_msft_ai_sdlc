@@ -108,7 +108,10 @@ safe-outputs:
     private-key: ${{ secrets.APP_PRIVATE_KEY }}
   threat-detection:
     continue-on-error: false
-    max-ai-credits: 1000
+    max-ai-credits: 400
+    engine:
+      id: copilot
+      model: detection
   create-pull-request:
     title-prefix: "chore(onboard): "
     labels:
@@ -121,12 +124,14 @@ safe-outputs:
     recreate-ref: true
     close-older-pull-requests: true
     close-older-key: sdlc-onboard
+    allowed-files:
+      - "*.yaml"
+      - "*.yml"
+      - instructions/**
     exclude-lock-yml: true
     protected-files:
       policy: blocked
-      exclude:
-        - README.md
-        - pyproject.toml
+      exclude: []
     auto-merge: false
     fallback-as-issue: true
     max: 1

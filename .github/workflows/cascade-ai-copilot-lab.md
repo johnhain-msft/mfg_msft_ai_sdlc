@@ -362,7 +362,10 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
-    max-ai-credits: 1000
+    max-ai-credits: 400
+    engine:
+      id: copilot
+      model: detection
   create-pull-request:
     target-repo: johnhain-msft/portfolio
     title-prefix: "feat(cascade): "

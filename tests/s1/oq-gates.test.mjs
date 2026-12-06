@@ -162,16 +162,22 @@ test("OQ38", async (t) => {
       const policy = parseWorkflow(files.get(name)).frontmatter["safe-outputs"]["create-pull-request"]["protected-files"];
       assert.equal(policy.policy, "blocked", name);
       const base = mdNameOf(name);
-      if (base.startsWith("drift-") || base.startsWith("implement-") || base.startsWith("sdlc-onboard")) assert.deepEqual(policy.exclude, ["/docs/changelog.md", "notes.md"], `${base}: the manifest's list`);
-      else if (base === "cascade-mechanical-ghec-admin.md") assert.deepEqual(policy.exclude, ["/public/ghec-admin/keep.md"], `${base}: the edge's list`);
+      if (base.startsWith("drift-") || base.startsWith("implement-")) {
+        const key = base.replace(/^(?:drift|implement)-/, "").replace(/\.md$/, "");
+        const projectExcludes = preset.projects.find((project) => project.projectKey === key)?.driftAudit.protectedFilesExclude ?? [];
+        const expected = [...new Set(["/docs/changelog.md", "notes.md", ...projectExcludes])].sort();
+        assert.deepEqual(policy.exclude, expected, `${base}: the manifest's list merged with any project excludes`);
+      } else if (base === "sdlc-onboard.md") {
+        assert.deepEqual(policy.exclude, [], "sdlc-onboard.md stays isolated from top-level protectedFilesExclude");
+      } else if (base === "cascade-mechanical-ghec-admin.md") assert.deepEqual(policy.exclude, ["/public/ghec-admin/keep.md"], `${base}: the edge's list`);
       else assert.deepEqual(policy.exclude, preset.dependencyEdges.find((edge) => base === `cascade-${edge.mode === "mechanical" ? "mechanical" : "ai"}-${edge.edgeId}.md`).protectedFilesExclude, `${base}: the edge's list`);
     }
   } finally {
     workspace.cleanup();
   }
   for (const name of committedMd()) {
-    const text = readText(abs(name));
-    const matches = text.match(/protected-files/g) ?? [];
+    const frontmatterText = parseWorkflow(readText(abs(name))).frontmatterText;
+    const matches = frontmatterText.match(/^\s*protected-files:/gm) ?? [];
     assert.equal(matches.length, handlerFiles.includes(name) ? 1 : 0, `${name}: one protected-files key per handler`);
   }
   const fixtureFiles = loadRenderedFixture();

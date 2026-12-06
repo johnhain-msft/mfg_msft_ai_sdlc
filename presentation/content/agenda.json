@@ -1,6 +1,6 @@
 {
   "title": "AI SDLC Orchestrator",
-  "subtitle": "Declarative Fleet Upkeep & Downstream Cascade on GitHub Actions and gh-aw v1.2.2, run by the public ai-sdlc-factory v0.3.0 engine",
+  "subtitle": "Declarative Fleet Upkeep & Downstream Cascade on GitHub Actions and gh-aw v1.2.2, run by the public ai-sdlc-factory v0.3.1 engine",
   "baseTz": "America/New_York",
   "baseTzLabel": "Eastern (US)",
   "days": [

@@ -53,7 +53,18 @@ mcp-servers:
     type: http
     url: https://learn.microsoft.com/api/mcp
 pre-agent-steps:
-  - run: npm ci --ignore-scripts
+  - run: |-
+      set -euo pipefail
+      sdk_stash=""
+      trap 'if [ -n "$sdk_stash" ]; then rm -rf "$sdk_stash"; fi' EXIT
+      if [ -d node_modules ]; then
+        sdk_stash="$(mktemp -d "${RUNNER_TEMP:-/tmp}/gh-aw-sdk-XXXXXX")"
+        mv node_modules "$sdk_stash/node_modules"
+      fi
+      npm ci --ignore-scripts
+      if [ -n "$sdk_stash" ] && [ -d "$sdk_stash/node_modules" ]; then
+        node --input-type=module -e 'import fs from "node:fs"; import path from "node:path"; const [src, dst] = process.argv.slice(1); const has = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } }; const move = (a, b) => { try { fs.renameSync(a, b); } catch (e) { if (e.code !== "EXDEV") throw e; fs.cpSync(a, b, { recursive: true, verbatimSymlinks: true }); } }; fs.mkdirSync(dst, { recursive: true }); for (const e of fs.readdirSync(src)) { const s = path.join(src, e), d = path.join(dst, e); if (e.startsWith("@") || e === ".bin") { fs.mkdirSync(d, { recursive: true }); for (const c of fs.readdirSync(s)) { const sc = path.join(s, c), dc = path.join(d, c); if (!has(dc)) move(sc, dc); } } else if (!has(d)) { move(s, d); } }' "$sdk_stash/node_modules" node_modules
+      fi
   - name: Prepare run context
     env:
       CONFIGURED_TARGET_REPO: ms-mfg-community/day-in-the-life-copilot-lab
@@ -61,13 +72,13 @@ pre-agent-steps:
       CORRELATION_ID: ${{ inputs.correlation_id }}
       EXTRA_INSTRUCTIONS: ${{ inputs.extra_instructions }}
       DRY_RUN: ${{ inputs.dry_run }}
-    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/prepare-run.mjs" --out /tmp/gh-aw/agent --target-repo "$TARGET_REPO_INPUT" --correlation-id "$CORRELATION_ID" --extra-instructions "$EXTRA_INSTRUCTIONS" --dry-run "$DRY_RUN" --upkeep-strategy custom --factory-dir node_modules/ai-sdlc-factory --stage-scripts scripts/validate-copilot-lab-audit.mjs
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/prepare-run.mjs" --out /tmp/gh-aw/agent --target-repo "$TARGET_REPO_INPUT" --correlation-id "$CORRELATION_ID" --extra-instructions "$EXTRA_INSTRUCTIONS" --dry-run "$DRY_RUN" --upkeep-strategy code-quality-and-improvement-scan --factory-dir node_modules/ai-sdlc-factory --stage-scripts scripts/validate-copilot-lab-audit.mjs
   - name: Deduplicate open pull requests
     env:
       CONFIGURED_TARGET_REPO: ms-mfg-community/day-in-the-life-copilot-lab
       APP_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/dedupe-open-prs.mjs" --out /tmp/gh-aw/agent --target-repo "$CONFIGURED_TARGET_REPO" --close-older-key sdlc-drift-self-improving-agents --upkeep-strategy custom --project self-improving-agents
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/dedupe-open-prs.mjs" --out /tmp/gh-aw/agent --target-repo "$CONFIGURED_TARGET_REPO" --close-older-key sdlc-drift-self-improving-agents --upkeep-strategy code-quality-and-improvement-scan --project self-improving-agents
   - name: Find the watch index of the previous run
     env:
       GH_TOKEN: ${{ github.token }}
@@ -76,6 +87,8 @@ pre-agent-steps:
     env:
       CONFIGURED_TARGET_REPO: ms-mfg-community/day-in-the-life-copilot-lab
     run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/snapshot-watch-sources.mjs" --out /tmp/gh-aw/agent --project self-improving-agents --checkout day-in-the-life-copilot-lab --previous /tmp/gh-aw/agent/previous
+  - name: Build code quality and improvement work list
+    run: node "$GITHUB_WORKSPACE/node_modules/ai-sdlc-factory/src/drift/scan-code-quality.mjs" --out /tmp/gh-aw/agent --checkout day-in-the-life-copilot-lab
   - name: Upload the watch index
     if: inputs.dry_run != true
     uses: actions/upload-artifact@v4
@@ -101,7 +114,10 @@ safe-outputs:
   report-failure-as-issue: false
   threat-detection:
     continue-on-error: false
-    max-ai-credits: 1000
+    max-ai-credits: 400
+    engine:
+      id: copilot
+      model: detection
   create-pull-request:
     target-repo: ms-mfg-community/day-in-the-life-copilot-lab
     title-prefix: "chore(sdlc-drift): "
@@ -121,6 +137,9 @@ safe-outputs:
     protected-files:
       policy: blocked
       exclude:
+        - /.github/agents/**
+        - /.github/prompts/**
+        - /.github/skills/**
         - README.md
         - pyproject.toml
     auto-merge: false
@@ -286,7 +305,7 @@ You maintain the repository `ms-mfg-community/day-in-the-life-copilot-lab`, chec
 
 ## Registration instructions
 
-Evaluate the lab's agents, skills and prompts for drift, update non-protected files directly, and deliver exact ready-to-apply diffs for protected .github/ agent, skill and prompt files in the self-improvement report and pull request body.
+Evaluate the lab's agents, skills and prompts for drift, apply corroborated improvements directly under .github/agents/, .github/skills/, .github/prompts/ and non-protected lab files, and keep .github/workflows/ report-only and never modified.
 
 You evaluate the lab's own AI building blocks (custom agents, skills and prompt files) for drift and propose substantive improvements backed by repository evidence and watched sources. This follows the detect, propose and let-a-human-merge shape applied to the agent, skill and prompt files. The run produces `self-improvement-report.md`, written to `docs/_meta/self-improvement-report.md` and attached in the pull request body.
 
@@ -302,11 +321,9 @@ Scan every agent, skill and prompt for these five signals, taken from the lab's 
 
 ## What you may change
 
-- **Protected dot-folder boundary (`.github/`):** The pull request policy of this workflow (`policy: blocked`, `protect_top_level_dot_folders: true`) refuses any patch that modifies a file under `.github/` — including `.github/agents/`, `.github/skills/`, `.github/prompts/` and `.github/workflows/`. **Do not edit any file under `.github/`.**
-- Edit non-protected files directly when warranted (such as `docs/_meta/self-improvement-report.md` and non-dot-folder documentation, rubric or prompt files).
-- For every substantive improvement to a protected file under `.github/agents/`, `.github/skills/` or `.github/prompts/` (fixing stale paths, commands and tool names; updating outdated Copilot CLI or `gh-aw` capabilities corroborated by watched sources; reconciling contradictions with recent human corrections or eval-harness conventions; sharpening unclear instructions, workflows and examples; clarifying scope boundaries), write the **exact, ready-to-apply diff** (file path, current text, replacement text, primary source or repository evidence, and alternatives considered) inside `docs/_meta/self-improvement-report.md` and the pull request body so a human can apply it directly.
-- Do **not** list blocked `.github/` edits under `## Recommended` or `## Could not confirm` of a drift report issue, because `implement-self-improving-agents` enforces the same `.github/` protection policy and cannot commit them either; keep them in `docs/_meta/self-improvement-report.md` and the pull request body for human review.
-- When an improvement involves a judgement call (such as reframing an agent's workflow, refining scope boundaries or tightening rubric alignment), list each judgement call under `## Judgement calls — review these` in the pull request body with the files affected, the supporting evidence and the alternatives considered.
+- **Scoped `.github/` edits permitted:** This workflow explicitly allows direct edits under `.github/agents/**`, `.github/skills/**` and `.github/prompts/**` (plus non-protected lab files such as `docs/_meta/self-improvement-report.md`, rubrics and documentation). All other files under `.github/` — including `.github/workflows/`, `CODEOWNERS`, `dependabot.yml` and other top-level dot-folders — remain hard-blocked.
+- Apply substantive, corroborated improvements directly to `.github/agents/**`, `.github/skills/**`, `.github/prompts/**` and non-protected lab files: fix stale paths, commands and tool names; update outdated Copilot CLI or `gh-aw` capabilities corroborated by watched sources; reconcile contradictions with recent human corrections or eval-harness conventions; sharpen unclear instructions, workflows and examples; and clarify scope boundaries.
+- When an improvement involves a judgement call (such as reframing an agent's workflow, refining scope boundaries or tightening rubric alignment), apply the improvement directly and list each judgement call under `## Judgement calls — review these` in the pull request body with the files changed, the supporting source or repository evidence, and the alternatives considered.
 - Never delete an agent, skill or prompt file, and never merge two files by deleting one: name consolidation or removal candidates under `## Consolidation Candidates` for a human to decide.
 - Never edit, recompile or delete the lab's `.github/workflows/self-improving-agents.md`, its compiled `.lock.yml`, or anything under `.github/workflows/`, and never change `gh_aw_schema_version` in `docs/_meta/registry.yaml`.
 - Never weaken, skip or delete any test to make a run pass.
@@ -317,8 +334,8 @@ Scan every agent, skill and prompt for these five signals, taken from the lab's 
 
 `self-improvement-report.md` has these sections, in this order:
 
-- `## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, direct non-protected updates applied, ready-to-apply `.github/` diffs proposed and consolidation candidates flagged.
-- `## Findings`: one subsection per drift signal, listing the file, what was found and the exact ready-to-apply diff for any protected `.github/{agents,skills,prompts}` improvement.
+- `## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, direct improvements applied and consolidation candidates flagged.
+- `## Findings`: one subsection per drift signal, listing the file, what was found, the supporting source or repository evidence and the change applied.
 - `## Consolidation Candidates`: duplicated-responsibility pairs or removal candidates, named for human review without deleting files.
 - `## Metadata`: run date, branch name and, if present, the content registry `schema_version`.
 
@@ -336,6 +353,12 @@ Read `/tmp/gh-aw/agent/run-context.json` before you start; the orchestrator wrot
 - When `extra_instructions` is not empty, follow it as well, after the instructions above and never in their place.
 - When `dry_run` is `true`, do not call `create_pull_request`. Do the same evaluation and write the pull request you would have proposed (branch, title, body, draft, labels, reviewers and the files it changes) into `/tmp/gh-aw/agent/dry-run-proposal.json`.
 
+## Upkeep strategy: code-quality-and-improvement-scan
+
+Scan the target's code for quality improvements and produce suggestions; a project may open them as draft pull requests.
+
+Before you started, a read-only scan of the target's code wrote the work list for this strategy to `/tmp/gh-aw/agent/sources/changes.md`: numbered items under `## Test coverage gaps`, `## Static-analysis findings` and `## Lint and maintainability debt`, a bounded number of them, chosen by category priority and then by path. The scan is pattern-based and ran none of the target's code, so every item is a lead: read the code before you act on it, and treat an item that turns out to be no problem as not relevant. Resolve the items that this project's own build and verify commands can check, and list the others in the drift report. An implementation run has no such file: it starts from the drift report, which carries the items of that list.
+
 ## Change policy: judgement-and-flag
 
 Within the limits of the registration instructions, your pull request applies source-backed corrections, additions and judgement calls: a correction is a change where a corroborated source contradicts what this repository says, an addition is content that the sources announce and this repository does not cover yet (a new feature, setting, limit or retirement that deserves a lab step, a slide or a reference note), and a judgement call is a change that a source supports but that needs a choice which the source does not make for you. Whenever the pull request makes a judgement call, its body has a `## Judgement calls — review these` heading that lists each judgement call with the files that you changed, the source and the alternatives that you considered.
@@ -351,7 +374,7 @@ Snapshots of these pages are in `/tmp/gh-aw/agent/sources/` (see `manifest.json`
 
 ## What changed since the last run
 
-Start with `/tmp/gh-aw/agent/sources/changes.md`. It compares this run's snapshots with the watch index of the last successful run (its first line names that run, or says that there is none and why) and lists the changelog, feed and release entries that are new since then, each once with the sources that list it, the pages and cited pages whose text changed, with the files of this repository that cite them, and the sources that could not be fetched.
+Start with `/tmp/gh-aw/agent/sources/changes.md`. It begins with the work list of this project's upkeep strategy, which a scan of this repository's code wrote before you started: numbered items under `## Test coverage gaps`, `## Static-analysis findings` and `## Lint and maintainability debt`, a bounded number of them, chosen by category priority and then by path; `/tmp/gh-aw/agent/sources/code-quality-scan.json` counts every finding, the ones that the list leaves out included. The watched sources follow between the markers `<!-- watched-sources:begin -->` and `<!-- watched-sources:end -->`: the changelog, feed and release entries that are new since the last successful run, each once with the sources that list it, the pages and cited pages whose text changed, with the files of this repository that cite them, and the sources that could not be fetched.
 
 When a source's first page lists none of the entries that the baseline knew, the snapshot step has read its older pages until one does, up to a limit; a source that still does not reach the baseline is listed under `## Possible gaps` with the period that neither run saw. Open the older pages of that source for that period yourself, decide those entries as well, and name the gap under `## Limitations` when you cannot.
 
@@ -380,7 +403,7 @@ This project has no build commands.
 
 ## Operating rules
 
-- Read `/tmp/gh-aw/agent/open-pr-dedup.json` before you call `create_pull_request`; skip the pull request when it lists a matching open pull request that you must not duplicate (`duplicate` is `true`: a match whose `decision` is `skip`), and list what you would have changed under `## Recommended` of the drift report instead. A match whose `decision` is `ignore` is an earlier pull request of this same workflow, which stays open and carries other items, the pull request of another upkeep or the implementation of an earlier report: none is a reason to skip. Never open a duplicate.
+- Read `/tmp/gh-aw/agent/open-pr-dedup.json` before you call `create_pull_request`; skip the pull request when it lists a matching open pull request that you must not duplicate (`duplicate` is `true`: a match whose `decision` is `skip`), and list what you would have changed under `## Recommended` of the drift report instead. If your registration instructions keep specific edits (such as files blocked by the protected-files policy) out of `## Recommended`, follow those instructions and record them where the instructions direct instead. A match whose `decision` is `ignore` is an earlier pull request of this same workflow, which stays open and carries other items, the pull request of another upkeep or the implementation of an earlier report: none is a reason to skip. Never open a duplicate.
 - Corroborate every proposed change through the Microsoft Learn and Context7 servers or by fetching the cited page.
 - Commit rebuilt outputs and source edits to the working branch before you call `create_pull_request`.
 - Never run `git push`, `gh pr` or a write-method `gh api` call and never merge: pull requests and issues are created only through the `create_pull_request` and `create_issue` safe outputs.
