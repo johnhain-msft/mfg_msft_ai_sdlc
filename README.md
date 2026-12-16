@@ -9,6 +9,11 @@ locked by `package-lock.json`), not a copy in it. What is in this repository is 
 ([`sdlc.yaml`](sdlc.yaml)), the workflows generated from it, the instructions of the agents, the helper scripts of the fleet, the specifications and
 the briefing deck.
 
+## Watch it run
+
+A narrated recording of one real cascade, from a change to this README to the live portfolio:
+[Modular AI SDLC Factory on the portfolio](https://thankful-smoke-000c8c810.4.azurestaticapps.net/projects/ai-sdlc-orchestrator/).
+
 ## What is here
 
 | Path | What it is | Written by |
