@@ -135,10 +135,9 @@ test("AC40: the instructions of the cost oracle reach the prompts of its drift a
   assert.ok(instructions.includes("`extra_instructions`"));
   assert.ok(instructions.includes("`/tmp/gh-aw/agent/dry-run-proposal.json`"));
   assert.ok(instructions.includes("shell `>` redirection and heredocs"), "a dry run is written with the edit tool");
-  // the sandbox of the agent has no route to PyPI, so pytest may be missing there: the instructions do not send the agent to install it, and say that the verification after the agent does
-  assert.match(instructions, /no route to the package registry, so pytest may be missing/, "the instructions say that the sandbox may lack pytest");
-  assert.match(instructions, /do not try to install it/, "and that the agent does not try to install it");
-  assert.match(instructions, /verification that runs after you finish installs pytest into a virtual environment/, "and that the verification which follows the agent does the install");
+  assert.match(instructions, /`No module named pytest`, do not retry, install it, or create a shim or substitute runner/, "the agent does not retry or work around missing pytest");
+  assert.match(instructions, /continue to the required safe output/, "missing sandbox pytest does not prevent the agent from handing off its work");
+  assert.match(instructions, /post-agent gate installs real pytest in a separate runner virtual environment and runs the full suite/, "the post-agent gate still runs the real suite");
 });
 
 test("AC40: portfolio uses dependency-and-pattern-modernization with judgement-and-flag, watches core framework releases, covers all four Node manifests and runs the full portfolio verification gates", () => {
