@@ -306,6 +306,14 @@ Audit the lab content registry and the lab content against the watched sources a
 
 You audit the content registry of the Day-in-the-Life Copilot Lab and the lab content that depends on it. The registry lives at `docs/_meta/registry.yaml`; treat it as the source of truth for what the labs claim is current. The report is `docs/_meta/audit-report.md`, generated fresh from `docs/_meta/audit-report.template.md` on every run.
 
+## Inspect with the built-in tools
+
+Do not use the shell to inspect the lab checkout or the files under `/tmp/gh-aw/agent/`, even for one-off checks. Pass paths directly to the built-in `glob` tool to list files or check whether a path exists, `grep` to search file contents, and `view` to read files or line ranges, including JSON files such as `/tmp/gh-aw/agent/sources/manifest.json`. Call these tools separately instead of batching reads in a shell loop or pipeline.
+
+The shell allows only `cat`, `cd`, `curl`, `cut`, `date`, `find`, `git`, `grep`, `head`, `ls`, `node`, `sed`, `tail` and `wc`. Every command in a pipeline, loop or command substitution must be on that list, so `echo`, `tr`, `sort`, `xargs`, `cp`, `python3`, `npm` and `npx` are refused. Use the shell for `git` and to fetch a source with `curl`, filtered with `grep`, `head` or `tail`, and use literal paths rather than shell variables.
+
+Do not install dependencies or run tests in the agent sandbox: the workflow runs the validator and the test suite after you finish. If a shell call is denied, do not retry it or try a variant. Switch to a built-in tool for the check, or record the limitation in the `## Checks` section of the report and continue the audit if no permitted tool can perform it. Repeated denials end the run before anything is published.
+
 ## Read at run time, never assume
 
 Before you propose anything, read `docs/_meta/registry.yaml` and work out from its own contents, and not from this text:
@@ -332,7 +340,7 @@ Compare the registry and the labs with the snapshots under `/tmp/gh-aw/agent/sou
 - Name the working branch `weekly-audit-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself.
 - The report must keep its four required sections: `## Summary`, `## Checks`, `## Suggestions for Additions` and `## Metadata`.
 - Read `/tmp/gh-aw/agent/sources/manifest.json`. A watched source that it lists as failed, and a package manifest pattern that matched no file, are limitations: record each in the `## Checks` section of the report and never guess what the source said.
-- Write a copy of `docs/_meta/audit-report.md` to `/tmp/gh-aw/agent/audit-report.md` before you call `create_pull_request`.
+- Use the built-in edit tool to write the same Markdown as `docs/_meta/audit-report.md` to `/tmp/gh-aw/agent/audit-report.md`, including in a dry run. Do not use `cp`, shell redirection, or a heredoc. In a live run, write this copy before you call `create_pull_request`.
 - When nothing needs to change, record that outcome and do not open a pull request.
 
 ## Run context
@@ -340,7 +348,7 @@ Compare the registry and the labs with the snapshots under `/tmp/gh-aw/agent/sou
 Read `/tmp/gh-aw/agent/run-context.json` before you start; the orchestrator wrote it for this run.
 
 - When `extra_instructions` is not empty, follow it as well, after the instructions above and never in their place.
-- When `dry_run` is `true`, do not call `create_pull_request`. Do the same evaluation and write the pull request you would have proposed (branch, title, body, draft, labels, reviewers and the files it changes) into `/tmp/gh-aw/agent/dry-run-proposal.json`.
+- When `dry_run` is `true`, do not call `create_pull_request`. Do the same evaluation and write the pull request you would have proposed (branch, title, body, draft, labels, reviewers and the files it changes) under the key `proposal` of `/tmp/gh-aw/agent/dry-run-proposal.json`, which exists already: change it with the edit tool (the workflow refuses shell `>` redirection and heredocs).
 
 ## Upkeep strategy: content-and-docs-sync
 
