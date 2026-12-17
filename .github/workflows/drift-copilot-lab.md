@@ -31,6 +31,7 @@ max-ai-credits: 2000
 max-daily-ai-credits: 10000
 network:
   allowed:
+    - blog.github.com
     - docs.github.com
     - github.blog
     - github.com
@@ -157,6 +158,8 @@ engine:
   env:
     COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
   args:
+    - --allow-url
+    - blog.github.com
     - --allow-url
     - docs.github.com
     - --allow-url
@@ -364,6 +367,7 @@ Snapshots of these pages are in `/tmp/gh-aw/agent/sources/` (see `manifest.json`
 
 - GitHub changelog (changelog): https://github.blog/changelog/
 - GitHub changelog feed (feed): https://github.blog/changelog/feed/
+- GitHub changelog feed (canonical host) (feed): https://blog.github.com/changelog/feed/
 - GitHub Agentic Workflows releases (release-notes): https://github.com/github/gh-aw/releases
 - GitHub Copilot CLI releases (release-notes): https://github.com/github/copilot-cli/releases
 

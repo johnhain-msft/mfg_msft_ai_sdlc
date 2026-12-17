@@ -27,6 +27,7 @@ max-ai-credits: 2000
 max-daily-ai-credits: 10000
 network:
   allowed:
+    - blog.github.com
     - docs.github.com
     - github.blog
     - github.com
@@ -140,6 +141,8 @@ engine:
   env:
     COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
   args:
+    - --allow-url
+    - blog.github.com
     - --allow-url
     - docs.github.com
     - --allow-url

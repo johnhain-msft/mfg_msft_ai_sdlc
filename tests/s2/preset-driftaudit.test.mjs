@@ -241,3 +241,16 @@ test("instructions that name their shell allowlist name the one that their drift
   }
   assert.deepEqual(naming.sort(), ["ai-cost-oracle", "copilot-lab", "self-improving-agents"], "the upkeeps whose agents were stopped by denied shell calls name their allowlist");
 });
+
+test("a drift project that watches the changelog on github.blog lets its agent reach blog.github.com, where github.blog redirects every changelog URL", () => {
+  // implementation run 49524970132: curl followed the redirect of a changelog post and the firewall refused blog.github.com (awf-sni-guard)
+  const watching = DRIFT_KEYS.filter((key) => driftPreset(key).driftAudit.knowledgeSources.watchUrls.some((entry) => new URL(entry.url).hostname === "github.blog"));
+  assert.deepEqual(watching.sort(), ["copilot-lab", "gh-admin-msft", "self-improving-agents"]);
+  for (const key of watching) {
+    for (const [kind, workflow] of [["drift", driftWorkflow(key)], ["implementation", implementWorkflow(key)]]) {
+      assert.ok(workflow.frontmatter.network.allowed.includes("blog.github.com"), `${key}: the firewall of the ${kind} workflow allows blog.github.com`);
+      const args = workflow.frontmatter.engine.args;
+      assert.ok(args.some((arg, index) => arg === "--allow-url" && args[index + 1] === "blog.github.com"), `${key}: Copilot may reach blog.github.com in the ${kind} workflow`);
+    }
+  }
+});
