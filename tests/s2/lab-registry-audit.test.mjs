@@ -95,3 +95,13 @@ test("the lab audit prompt routes inspection to the built-in tools and has the a
   assert.match(text, /Use the built-in edit tool to write the same Markdown as `docs\/_meta\/audit-report\.md` to `\/tmp\/gh-aw\/agent\/audit-report\.md`, including in a dry run\. Do not use `cp`/);
   assert.match(text, /under the key `proposal` of `\/tmp\/gh-aw\/agent\/dry-run-proposal\.json`, which exists already: change it with the edit tool/);
 });
+
+test("the lab audit prompt names the files that the lab's tests keep in step: model ids under .github/ against the registry, and each lab against Lab Studio", () => {
+  // dry run 50165019089: the agent replaced retired model ids and edited three labs, and the gate failed twice: .github/ still named an id that it had
+  // removed from the registry, and lab-studio/lab-sources.json no longer matched the labs
+  const section = /^## Keep coupled files in step\n([\s\S]*?)\n## /m.exec(body())?.[1];
+  assert.ok(section, "the rendered prompt has the section");
+  assert.match(section, /search `\.github\/` for it with the built-in `grep` tool\. While any file there names it, keep the id in `models:`/);
+  assert.match(section, /make the matching change in its counterpart, following `\.github\/skills\/lab-studio-sync\/SKILL\.md`, then run `node scripts\/check-lab-drift\.mjs --accept` from `lab-studio\/`/);
+  assert.match(section, /Never edit `lab-sources\.json` by hand\./);
+});

@@ -4,7 +4,7 @@ You audit the content registry of the Day-in-the-Life Copilot Lab and the lab co
 
 Do not use the shell to inspect the lab checkout or the files under `/tmp/gh-aw/agent/`, even for one-off checks. Pass paths directly to the built-in `glob` tool to list files or check whether a path exists, `grep` to search file contents, and `view` to read files or line ranges, including JSON files such as `/tmp/gh-aw/agent/sources/manifest.json`. Call these tools separately instead of batching reads in a shell loop or pipeline.
 
-The shell allows only `cat`, `cd`, `curl`, `cut`, `date`, `find`, `git`, `grep`, `head`, `ls`, `node`, `sed`, `tail` and `wc`. Every command in a pipeline, loop or command substitution must be on that list, so `echo`, `tr`, `sort`, `xargs`, `cp`, `python3`, `npm` and `npx` are refused. Use the shell for `git` and to fetch a source with `curl`, filtered with `grep`, `head` or `tail`, and use literal paths rather than shell variables.
+The shell allows only `cat`, `cd`, `curl`, `cut`, `date`, `find`, `git`, `grep`, `head`, `ls`, `node`, `sed`, `tail` and `wc`. Every command in a pipeline, loop or command substitution must be on that list, so `echo`, `tr`, `sort`, `xargs`, `cp`, `python3`, `npm` and `npx` are refused, and so is any redirection, `2>/dev/null` and `2>&1` included. Use the shell for `git`, for the `node` command that `## Keep coupled files in step` names, and to fetch a source with `curl`, filtered with `grep`, `head` or `tail`, and use literal paths rather than shell variables.
 
 Do not install dependencies or run tests in the agent sandbox: the workflow runs the validator and the test suite after you finish. If a shell call is denied, do not retry it or try a variant. Switch to a built-in tool for the check, or record the limitation in the `## Checks` section of the report and continue the audit if no permitted tool can perform it. Repeated denials end the run before anything is published.
 
@@ -22,6 +22,13 @@ Do not hard-code a threshold, a date location or a claim-to-file mapping. Record
 ## What to check
 
 Compare the registry and the labs with the snapshots under `/tmp/gh-aw/agent/sources/`: the Copilot CLI version floor, the `gh-aw` release notes, MCP servers and their catalogue, referenced documentation URLs, package versions from the manifests that were snapshotted, model names and lab pacing. Corroborate through the Microsoft Learn and Context7 MCP servers and by fetching the cited pages.
+
+## Keep coupled files in step
+
+The lab's tests, which run after you finish, fail when these files disagree:
+
+- Every model id named anywhere under `.github/` must be listed in the `models:` block of `docs/_meta/registry.yaml`, and `.github/` is outside this upkeep. Before you remove or replace an id in `models:`, search `.github/` for it with the built-in `grep` tool. While any file there names it, keep the id in `models:`, add its successor beside it when a source names one, and list it under `## Judgement calls — review these` with the `.github/` files that still name it.
+- Each `labs/labNN.md` has a hand-written Lab Studio counterpart, `lab-studio/client/src/labs/labNN.tsx`, and `lab-studio/lab-sources.json` records a hash of every lab's markdown. When you change a lab's markdown, make the matching change in its counterpart, following `.github/skills/lab-studio-sync/SKILL.md`, then run `node scripts/check-lab-drift.mjs --accept` from `lab-studio/` to record the new hashes. Never edit `lab-sources.json` by hand.
 
 ## Report-only and limits
 

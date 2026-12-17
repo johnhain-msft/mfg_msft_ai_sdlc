@@ -314,9 +314,11 @@ You evaluate the lab's own AI building blocks (custom agents, skills and prompt 
 
 Do not use the shell for checkout inspection, even for one-off checks. Pass paths in the lab checkout directly to the built-in `glob` tool to list files or check whether a path exists, `grep` to search file contents, and `view` to read files or line ranges. Call these tools separately instead of batching reads in a shell loop or pipeline. In particular, use `view` for line ranges instead of `sed`.
 
-The shell allows only `cat`, `cd`, `curl`, `date`, `find`, `git`, `grep`, `head`, `ls`, `node`, `tail` and `wc`. Every command in a pipeline, loop or command substitution must be on that list, so `echo`, `sed`, `cut`, `tr`, `sort`, `xargs`, `cp`, `python3`, `npm` and `npx` are refused. Use the shell for `git` and to fetch a source with `curl`, filtered with `grep`, `head` or `tail`, and use literal paths rather than shell variables.
+The shell allows only `cat`, `cd`, `curl`, `date`, `find`, `git`, `grep`, `head`, `ls`, `node`, `tail` and `wc`. Every command in a pipeline, loop or command substitution must be on that list, so `echo`, `sed`, `cut`, `tr`, `sort`, `xargs`, `cp`, `python3`, `npm` and `npx` are refused, and so is any redirection, `2>/dev/null` and `2>&1` included. Use the shell for `git`, for the `node` command named below, and to fetch a source with `curl`, filtered with `grep`, `head` or `tail`, and use literal paths rather than shell variables.
 
 Do not use `npm` or `npx` to probe or run tests in the agent sandbox. The workflow runs the validator and test suite after the agent exits. If a shell call is denied, do not retry it or try a variant. Switch to a built-in tool for the check, or record the limitation in the report and continue the audit if no permitted tool can perform it.
+
+The lab's tests also fail when coupled files disagree. A model id that you write under `.github/` must be one that the `models:` block of `docs/_meta/registry.yaml` lists. When you change a lab's markdown (`labs/labNN.md`), make the matching change in its Lab Studio counterpart, `lab-studio/client/src/labs/labNN.tsx`, following `.github/skills/lab-studio-sync/SKILL.md`, then run `node scripts/check-lab-drift.mjs --accept` from `lab-studio/` to record the new hashes in `lab-studio/lab-sources.json`, which you never edit by hand.
 
 ## The five drift signals
 
