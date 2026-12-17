@@ -82,13 +82,13 @@ SOURCE: .github/workflows/cascade-router.yml · .github/workflows/sdlc-bridge-di
 
 SHOW: The question card on the left and two outcome cards on the right, each listing the fleet's edges as buttons.
 
-Every edge in sdlc.yaml has a mode, and the mode sets how much freedom the agent gets. The manifest declares six edges today: four mechanical and two AI-adaptation. I'll walk the tree on screen, then check it against the fleet.
+Every edge in sdlc.yaml has a mode, and the mode sets how much freedom the agent gets. The manifest declares seven edges today: five mechanical and two AI-adaptation. I'll walk the tree on screen, then check it against the fleet.
 
 CLICK: Answer Yes to the first question.
 
 The first question asks whether a deterministic import script rebuilds this edge's bundle. If yes, the edge is mechanical. With mode set to auto, sdlc-onboard picks mechanical when the downstream repository has a single import-colon-star script. Our portfolio has several, so we pass dash-dash-mode mechanical, and each edge runs its own import script, commits what changed under a fixed allow-list, and opens a pull request. For the administration workshop, that script is npm run import:ghec-admin.
 
-Mechanical still involves an agent: gh-aw runs one agent session. The prompt tells it to do three things, in order, and nothing else, and its network allowlist is empty. It's mechanical because the agent exercises no judgment. The decision belongs to the gate: a clean worktree, only allowed paths touched, the provenance file recording the new revision, and a seven-leg portfolio check of build, catalog build, typecheck, lint, tests, studio tests and a browser suite.
+Mechanical still involves an agent: gh-aw runs one agent session. The prompt tells it to do three things, in order, and nothing else, and its network allowlist is empty. It's mechanical because the agent exercises no judgment. The decision belongs to the gate: a clean worktree, only allowed paths touched, the provenance file recording the new revision, and each edge's checks. The portfolio uses seven legs; the private cloud configuration runs its validator and Node tests.
 
 CLICK: Press Start over. Answer No, then Yes.
 
@@ -102,7 +102,7 @@ Those two are the AI-adaptation edges. In the Copilot lab, a change has to land 
 
 CLICK: Press github-intermediate.
 
-This one started as an AI-adaptation edge, because nobody had written an importer. Once a script could rebuild its bundle, we converted it: the agent's edits were replaced by npm run import:github-intermediate, and the edge moved into the mechanical group. The administration workshop, this orchestrator repository and the AI cost oracle are the other three. If a script can do the job, let the script do it.
+This one started as an AI-adaptation edge, because nobody had written an importer. Once a script could rebuild its bundle, we converted it: the agent's edits were replaced by npm run import:github-intermediate, and the edge moved into the mechanical group. The administration workshop, this orchestrator repository, the AI cost oracle and the private cloud configuration are the other four. If a script can do the job, let the script do it.
 
 CLICK: Press ai-cost-oracle.
 

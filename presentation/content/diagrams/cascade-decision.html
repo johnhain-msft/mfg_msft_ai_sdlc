@@ -8,8 +8,8 @@
   <div class="decision-outcomes">
     <div class="outcome outcome-mechanical" data-outcome="mechanical">
       <h2>Mechanical</h2>
-      <p>Runs the import script, then the 7-leg portfolio gate.</p>
-      <ul class="edge-list" aria-label="Mechanical edges"><li><button type="button" class="edge-chip" data-edge="ghec-admin" aria-pressed="false">ghec-admin</button></li><li><button type="button" class="edge-chip" data-edge="github-intermediate" aria-pressed="false">github-intermediate</button></li><li><button type="button" class="edge-chip" data-edge="ai-sdlc" aria-pressed="false">ai-sdlc</button></li><li><button type="button" class="edge-chip" data-edge="ai-cost-oracle" aria-pressed="false">ai-cost-oracle</button></li></ul>
+      <p>Runs the import script, then each edge's gates.</p>
+      <ul class="edge-list" aria-label="Mechanical edges"><li><button type="button" class="edge-chip" data-edge="ghec-admin" aria-pressed="false">ghec-admin</button></li><li><button type="button" class="edge-chip" data-edge="copilot-cloud" aria-pressed="false">copilot-cloud</button></li><li><button type="button" class="edge-chip" data-edge="github-intermediate" aria-pressed="false">github-intermediate</button></li><li><button type="button" class="edge-chip" data-edge="ai-sdlc" aria-pressed="false">ai-sdlc</button></li><li><button type="button" class="edge-chip" data-edge="ai-cost-oracle" aria-pressed="false">ai-cost-oracle</button></li></ul>
     </div>
     <div class="outcome outcome-ai" data-outcome="ai">
       <h2>AI-Adaptation</h2>
@@ -20,10 +20,11 @@
   <script type="application/json">{
     "start": { "q": "Does a deterministic import script rebuild this edge's bundle?", "yes": "mechanical", "no": "q2", "step": 1 },
     "q2": { "q": "Does the upstream change need cross-file prose or component edits?", "yes": "ai", "no": "none", "step": 2 },
-    "mechanical": { "result": "mechanical", "say": "Mechanical: one import script rebuilds the bundle.", "note": "The agent exercises no judgement: three fixed steps, an empty network allowlist, then the 7-leg gate.", "step": 1 },
+    "mechanical": { "result": "mechanical", "say": "Mechanical: one import script rebuilds the bundle.", "note": "The agent exercises no judgement: fixed steps, an empty network allowlist, then each edge's gates.", "step": 1 },
     "ai": { "result": "ai", "say": "AI-Adaptation: an agent must edit across files.", "note": "It may run `cd`, plus only the tools named in `agentSandbox.bashCommands`; `curl`, `gh` and `wget` stay refused.", "step": 2 },
     "none": { "result": "none", "say": "No edge needed: nothing to cascade.", "step": 2 },
     "edge-ghec-admin": { "result": "mechanical", "edge": "ghec-admin", "say": "ghec-admin: Mechanical.", "note": "`npm run import:ghec-admin` rebuilds the bundle; then the 7-leg gate verifies it.", "step": 2 },
+    "edge-copilot-cloud": { "result": "mechanical", "edge": "copilot-cloud", "say": "copilot-cloud: Mechanical.", "note": "`node .cloud-sync/import.mjs` rebuilds curated dotfiles; validation and Node tests follow.", "step": 2 },
     "edge-github-intermediate": { "result": "mechanical", "edge": "github-intermediate", "say": "github-intermediate: Mechanical, since its importer landed.", "note": "It began as AI-adaptation; `npm run import:github-intermediate` replaced the agent's edits.", "step": 2 },
     "edge-ai-sdlc": { "result": "mechanical", "edge": "ai-sdlc", "say": "ai-sdlc: Mechanical, a self-cascade.", "note": "`npm run import:ai-sdlc` pins this briefing into the portfolio.", "step": 2 },
     "edge-ai-cost-oracle": { "result": "mechanical", "edge": "ai-cost-oracle", "say": "ai-cost-oracle: Mechanical.", "note": "`npm run import:ai-cost-oracle` publishes the SVG demo and docs reader.", "step": 2 },
