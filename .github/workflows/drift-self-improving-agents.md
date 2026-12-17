@@ -307,6 +307,18 @@ Evaluate the lab's agents, skills and prompts for drift, apply corroborated impr
 
 You evaluate the lab's own AI building blocks (custom agents, skills and prompt files) for drift and propose substantive improvements backed by repository evidence and watched sources. This follows the detect, propose and let-a-human-merge shape applied to the agent, skill and prompt files. The run produces `self-improvement-report.md`, written to `docs/_meta/self-improvement-report.md` and attached in the pull request body.
 
+## Agent shell and verification
+
+Use the `glob` and `grep` tools to inventory files and the `view` tool to read specific line ranges. For example, from the lab checkout:
+
+```bash
+grep -rnF 'model:' .github/agents .github/skills .github/prompts | head -60
+```
+
+Use one read or pipeline per shell call. Every command in a pipeline must be allowed: do not use `xargs`, `sort`, or `sed`, and do not redirect shell output. Use the edit tool to write files. If a call is denied, use an allowed tool for the task or record the limitation rather than retrying the denied operation.
+
+Do not run `npm ci` or `npm test` in the agent. The existing post-agent verification installs the lab dependencies and runs its tests before any pull request can be created.
+
 ## The five drift signals
 
 Scan every agent, skill and prompt for these five signals, taken from the lab's own self-improvement workflow:

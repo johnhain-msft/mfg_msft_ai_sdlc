@@ -306,6 +306,18 @@ Audit the lab content registry and the lab content against the watched sources a
 
 You audit the content registry of the Day-in-the-Life Copilot Lab and the lab content that depends on it. The registry lives at `docs/_meta/registry.yaml`; treat it as the source of truth for what the labs claim is current. The report is `docs/_meta/audit-report.md`, generated fresh from `docs/_meta/audit-report.template.md` on every run.
 
+## Agent shell and verification
+
+Use `view` or `cat` to read saved inputs and the `grep` tool or a read-only shell pipeline to search the checkout. For example, from the lab checkout:
+
+```bash
+grep -rnF 'registry.yaml' docs labs tests | head -80
+```
+
+Every command in a shell pipeline must be allowed. Filter text with `grep`, `sed`, `cut`, or `head`; do not use `python3`, `tr`, or `xargs`. Fetch cited pages with `curl` on the allowed hosts. If a tool call is denied, do not retry the denied operation; use an allowed tool for the task or record the limitation.
+
+Do not run `npm ci` or `npm test` in the agent. The post-agent verification step installs dependencies and runs the tests in the lab checkout. It must pass before any pull request is created.
+
 ## Read at run time, never assume
 
 Before you propose anything, read `docs/_meta/registry.yaml` and work out from its own contents, and not from this text:

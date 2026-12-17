@@ -279,6 +279,16 @@ You maintain the cost-oracle plugin in this repository: a Python tool that predi
 
 The other modules of `skills/cost-oracle/scripts/` (the estimator, the corpus, the feedback loop and the command line) learn from session history: edit them when a corroborated Copilot CLI, Claude Code or pricing-model change requires updating how pricing, session ingestion or CLI flags work, and leave unrelated logic as is.
 
+## Agent shell and verification
+
+Use `view` for line ranges and the `grep` tool or a read-only shell pipeline for searches. For example, from the cost oracle checkout:
+
+```bash
+grep -nF 'CLAUDE_PRICES' skills/cost-oracle/scripts/pricing.py | head -60
+```
+
+Use one read or pipeline per shell call. Every command in a pipeline must be allowed: `sed`, `cut`, `awk` and `sort` are not available. Narrow a search or read if its output is too large. Use the edit tool to write files rather than shell redirects. If a call is denied, use an allowed tool for the task or record the limitation rather than retrying the denied operation.
+
 ## What to do
 
 1. Read `/tmp/gh-aw/agent/sources/manifest.json` and the snapshots beside it first. A source that could not be fetched, and a package manifest pattern that matched no file, are limitations to report, never something to guess.
@@ -292,7 +302,7 @@ The other modules of `skills/cost-oracle/scripts/` (the estimator, the corpus, t
 4. In the same change, update and add unit tests: `tests/test_pricing.py` first, then any other test under `tests/` affected by the rate, schema or behavior change (search `tests/` for the model id, rates and changed symbols). A changed rate changes the expected cost of every test that prices that model, and a new model or schema path gets tests of its own. Work each expected value out by hand from the published rate (tokens times the rate per million), never by copying what the code under test returns.
 5. When a Copilot CLI release or the Copilot documentation changes what this repository relies on (the session store and the table or columns that `copilot_source.py` reads, Claude transcript format in `claude_source.py`, plugin and marketplace commands, the folders where plugins, skills and agents are installed, or renamed flags), make substantive code and documentation updates across `skills/cost-oracle/scripts/`, `skills/cost-oracle/SKILL.md`, `agents/cost-oracle.md`, `README.md` and `pyproject.toml` (dependencies/metadata, never bumping the release version). Update prose and examples cleanly where sources require it rather than restricting edits to mechanical swaps. You cannot open a user's session store here: when the release notes leave a schema change ambiguous, record it as something you could not confirm.
 6. Keep the versions aligned. `pyproject.toml` holds the version, `.claude-plugin/plugin.json` carries the same one, and `.claude-plugin/marketplace.json` declares none or the same one. Compare the three on every run and report a mismatch. Never raise a version yourself: a release is for a human to decide.
-7. Run `python3 -m pytest tests/ -v` before you finish and fix the cause of a failure. This sandbox has no route to the package registry, so pytest may be missing from it: when `python3` reports that the module is not found, do not try to install it; record the run as a limitation and check by hand the expected value of every test that you added or changed. The verification that runs after you finish installs pytest into a virtual environment of its own and runs the same command, and when it fails the run ends before a pull request is opened. Quote the result of your own run (the counts of tests passed and failed) in the pull request body when you could make one.
+7. Run `python3 -m pytest tests/ -v` by itself from the cost oracle checkout and fix the cause of a test failure. This sandbox has no route to the package registry, so pytest may be missing from it: when `python3` reports that the module is not found, do not try to install it or create a substitute; record the run as a limitation and check by hand the expected value of every test that you added or changed. The verification that runs after you finish installs pytest into a virtual environment of its own and runs the same command, and when it fails the run ends before a pull request is opened. Quote the result of your own run (the counts of tests passed and failed) in the pull request body when you could make one.
 8. Write a structured change summary for the pull request body: each change, the primary source URL that supports it, the test run, a `## Judgement calls — review these` section listing any design or editorial judgement calls (files changed, source and alternatives considered), and anything you looked at but could not confirm.
 
 ## Limits

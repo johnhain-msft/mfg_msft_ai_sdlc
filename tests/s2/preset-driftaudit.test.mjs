@@ -72,6 +72,30 @@ test("AC40: the lab watches the github/gh-aw releases page and its package manif
   assert.ok(manifests.includes("**/*.csproj"), "**/*.csproj");
 });
 
+test("the affected upkeep and implementation prompts show shell commands their allowlists permit", () => {
+  for (const key of ["copilot-lab", "self-improving-agents", "ai-cost-oracle"]) {
+    for (const { body, frontmatter } of [driftWorkflow(key), implementWorkflow(key)]) {
+      const guidance = body.match(/^## Agent shell and verification\n\n([\s\S]*?)^## /m)?.[1];
+      assert.ok(guidance, `${key}: the agent receives shell guidance before starting`);
+      const example = guidance.match(/```bash\n(.+)\n```/)?.[1];
+      assert.ok(example, `${key}: the agent has an allowed repository search example`);
+      for (const segment of example.split("|")) {
+        const command = segment.trim().split(/\s+/, 1)[0];
+        assert.ok(frontmatter.tools.bash.includes(command), `${key}: ${command} is allowed in the example pipeline`);
+      }
+
+      if (key !== "ai-cost-oracle") {
+        assert.match(guidance, /Do not run `npm ci` or `npm test`/);
+        assert.ok(!frontmatter.tools.bash.includes("npm"), `${key}: npm remains unavailable to the agent`);
+        assert.ok(
+          frontmatter["post-steps"].some((step) => step["working-directory"] === "day-in-the-life-copilot-lab" && /npm ci; npm test/.test(step.run)),
+          `${key}: dependency installation and tests still run in the lab checkout after the agent`,
+        );
+      }
+    }
+  }
+});
+
 test("AC40: the lab's own scheduled workflows are not part of this repository's fleet", () => {
   const workflows = fs.readdirSync(abs(".github", "workflows"));
   for (const name of ["weekly-content-audit.md", "weekly-content-audit.lock.yml", "self-improving-agents.md", "self-improving-agents.lock.yml"]) {
