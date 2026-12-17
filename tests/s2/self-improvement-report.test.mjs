@@ -57,10 +57,20 @@ test("AC33: the prompt lists exactly five drift signals, the five of the lab's o
   assert.match(body(), /Scan every agent, skill and prompt for these five signals/);
 });
 
+test("the self-improvement prompt routes checkout inspection to built-in tools and tells the agent not to retry denied shell calls", () => {
+  const inspection = /^## Inspect the checkout\n([\s\S]*?)\n## /m.exec(body())?.[1];
+  assert.ok(inspection, "the rendered prompt has checkout inspection guidance");
+  assert.match(inspection, /Do not use the shell for checkout inspection/);
+  assert.match(inspection, /built-in `glob`.*`grep`.*`view`/);
+  assert.match(inspection, /Do not use `npm` or `npx`/);
+  assert.match(inspection, /If a shell call is denied, do not retry it/);
+});
+
 test("AC33: the prompt asks for self-improvement-report.md with its four sections, in a file in docs/_meta and in the pull request body", () => {
   const text = body();
   assert.match(text, /self-improvement-report\.md/);
   assert.match(text, /written to `docs\/_meta\/self-improvement-report\.md` and attached in the pull request body/);
+  assert.match(text, /use the built-in edit tool to write the same Markdown to `\/tmp\/gh-aw\/agent\/self-improvement-report\.md`, including in a dry run/);
   for (const section of ["Summary", "Findings", "Consolidation Candidates", "Metadata"]) assert.ok(text.includes(`\`## ${section}\``), `## ${section}`);
   assert.match(text, /`## Summary`: counts of agents, skills and prompts scanned, drift signals found per category, direct improvements applied and consolidation candidates flagged/);
   assert.match(text, /`## Findings`: one subsection per drift signal/);
