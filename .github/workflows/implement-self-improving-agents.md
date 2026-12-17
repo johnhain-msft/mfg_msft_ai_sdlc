@@ -275,9 +275,9 @@ You evaluate the lab's own AI building blocks (custom agents, skills and prompt 
 
 ## Inspect the checkout
 
-Use the built-in `glob` tool to list files or check whether a path exists, `grep` to search file contents, and `view` to read files or line ranges. Pass paths in the lab checkout directly to those tools. Do not use shell loops, `xargs`, or `sed` for these checks.
+Do not use the shell for checkout inspection, even for one-off checks. Pass paths in the lab checkout directly to the built-in `glob` tool to list files or check whether a path exists, `grep` to search file contents, and `view` to read files or line ranges. Call these tools separately instead of batching reads in a shell loop or pipeline. In particular, use `view` for line ranges instead of `sed`.
 
-If a shell call is denied, do not retry it. Switch to a built-in tool for the check, or record the limitation in the report and continue the audit if no permitted tool can perform it.
+Do not use `npm` or `npx` to probe or run tests in the agent sandbox. The workflow runs the validator and test suite after the agent exits. If a shell call is denied, do not retry it or try a variant. Switch to a built-in tool for the check, or record the limitation in the report and continue the audit if no permitted tool can perform it.
 
 ## The five drift signals
 
@@ -313,7 +313,7 @@ Scan every agent, skill and prompt for these five signals, taken from the lab's 
 
 - The pull requests that this upkeep must not duplicate are the ones that the lab's own scheduled self-improvement run opens (`automation/self-improve-*`, labelled `self-improving-agents`). The operating rules at the end say what to do with each match that `/tmp/gh-aw/agent/open-pr-dedup.json` lists: your own earlier pull request stays open and is no reason to skip, and a pull request of the lab's content audit is another upkeep.
 - Name the working branch `self-improve-YYYY-MM-DD` with the current UTC date. The `sdlc/` prefix is added when the pull request is created; do not write it yourself. Propose all updates through the pull request safe output for human review; never merge.
-- Write a copy of the report to `/tmp/gh-aw/agent/self-improvement-report.md` before you call `create_pull_request`.
+- If you write the report, use the built-in edit tool to write the same Markdown to `/tmp/gh-aw/agent/self-improvement-report.md`, including in a dry run. Do not use `cp`, shell redirection, or a heredoc. In a live run, write this copy before calling `create_pull_request`.
 - When nothing needs to change, record that outcome and do not open a pull request.
 
 ## Run context
