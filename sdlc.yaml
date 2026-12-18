@@ -99,9 +99,13 @@ projects:
           - url: https://github.blog/changelog/feed/
             label: GitHub changelog feed
             kind: feed
-          - url: https://github.blog/changelog/?label=enterprise-management-tools
-            label: GitHub changelog, enterprise management tools
-            kind: changelog
+          # github.blog now answers every changelog URL with a 301 to the same path on blog.github.com, and the agent reaches only the hosts of the
+          # watched URLs: this canonical feed puts blog.github.com on its list, so a post that it opens through github.blog resolves. The github.blog
+          # sources stay until a run has recorded this feed, because a source whose URL changes is compared as first seen (at most its 15 newest entries).
+          # The ?label= pages of the changelog are not filtered on the server: each lists the same posts as the changelog itself.
+          - url: https://blog.github.com/changelog/feed/
+            label: GitHub changelog feed (canonical host)
+            kind: feed
         # The documentation pages that the labs, reference documents and slides cite, the most cited first: a cited page whose text changed
         # since the previous run is on the agent's work list, with the files that cite it.
         citedPages:
@@ -178,6 +182,10 @@ projects:
           - url: https://github.blog/changelog/feed/
             label: GitHub changelog feed
             kind: feed
+          # The canonical host of the changelog, which github.blog redirects to: see gh-admin-msft above.
+          - url: https://blog.github.com/changelog/feed/
+            label: GitHub changelog feed (canonical host)
+            kind: feed
           # The release pages and not their Atom feeds: releases.atom also lists the bare tags of the repository (9 of the 10 entries of
           # github/gh-aw's were gh-aw/work-queue/<sha> tags on 2026-11-13), and a page names its older page, which a run reads to reach the last.
           - url: https://github.com/github/gh-aw/releases
@@ -249,6 +257,10 @@ projects:
             kind: changelog
           - url: https://github.blog/changelog/feed/
             label: GitHub changelog feed
+            kind: feed
+          # The canonical host of the changelog, which github.blog redirects to: see gh-admin-msft above.
+          - url: https://blog.github.com/changelog/feed/
+            label: GitHub changelog feed (canonical host)
             kind: feed
           - url: https://docs.github.com/en/copilot
             label: GitHub Copilot documentation

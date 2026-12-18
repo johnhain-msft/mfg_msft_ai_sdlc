@@ -31,6 +31,7 @@ max-ai-credits: 2000
 max-daily-ai-credits: 10000
 network:
   allowed:
+    - blog.github.com
     - docs.github.com
     - github.blog
 checkout:
@@ -173,6 +174,8 @@ engine:
   env:
     COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
   args:
+    - --allow-url
+    - blog.github.com
     - --allow-url
     - docs.github.com
     - --allow-url
@@ -379,7 +382,7 @@ Snapshots of these pages are in `/tmp/gh-aw/agent/sources/` (see `manifest.json`
 
 - GitHub changelog (changelog): https://github.blog/changelog/
 - GitHub changelog feed (feed): https://github.blog/changelog/feed/
-- GitHub changelog, enterprise management tools (changelog): https://github.blog/changelog/?label=enterprise-management-tools
+- GitHub changelog feed (canonical host) (feed): https://blog.github.com/changelog/feed/
 
 The snapshot step also saved the text of the pages that this repository cites most: up to 60 pages on `docs.github.com` that files matching `labs/**/*.md`, `docs/**/*.md` and `presentation/content/**/*.md` link to, under `/tmp/gh-aw/agent/sources/cited/`. `manifest.json` lists each of them with the files that cite it.
 

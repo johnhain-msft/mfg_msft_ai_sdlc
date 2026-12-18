@@ -216,3 +216,55 @@ test("AC34: gh-admin-msft, portfolio and ai-cost-oracle list explicit reviewers 
   assert.deepEqual(driftPreset("copilot-lab").driftAudit.reviewers, []);
   assert.deepEqual(driftPreset("self-improving-agents").driftAudit.reviewers, []);
 });
+
+/** The shell allowlist that instructions name (the backticked words of the sentence that introduces it), or null when they name none. */
+const namedAllowlist = (text) => {
+  const sentence = /(?:The shell runs only|Use only the workflow's shell allowlist:)([^.]*)\./.exec(text)?.[1];
+  return sentence === undefined ? null : [...sentence.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+};
+/** The commands that instructions name as refused by the shell. */
+const namedRefused = (text) => [.../so ((?:`[^`]+`(?:, | and )?)+) are refused/.exec(text)?.[1].matchAll(/`([^`]+)`/g) ?? []].map((match) => match[1]);
+/**
+ * The executables that Copilot may run in a compiled workflow: the `--allow-tool shell(...)` arguments recorded in its lock, without the MCP
+ * servers that the same list names. gh-aw adds commands of its own to `tools.bash` (echo, printf, pwd, sort, uniq and yq in v1.2.2).
+ */
+const compiledShell = (key, kind) => {
+  const workflow = kind === "drift" ? driftWorkflow(key) : implementWorkflow(key);
+  const servers = new Set(["github", "safeoutputs", ...Object.keys(workflow.frontmatter["mcp-servers"] ?? {})]);
+  const words = [...readText(abs(".github", "workflows", `${kind}-${key}.lock.yml`)).matchAll(/^\s*# --allow-tool shell\(([^)]+)\)\s*$/gm)].map((match) => match[1].split(/[ :]/)[0]);
+  return [...new Set(words.filter((word) => !servers.has(word)))].sort();
+};
+
+test("instructions that name their shell allowlist name commands that the compiled workflows allow, and call refused only what they refuse", () => {
+  // runs 49158934380, 50069059187 and the self-improvement runs of December: Copilot refused shell calls whose executables were not on the
+  // allowlist, and repeated denials ended the agent (driver exit 80) before it published anything. The allowlist that counts is the one that the
+  // lock passes to Copilot, which is wider than tools.bash
+  const naming = [];
+  for (const key of DRIFT_KEYS) {
+    const text = readText(abs(driftPreset(key).driftAudit.instructionsFile));
+    const allowlist = namedAllowlist(text);
+    if (allowlist === null) continue;
+    naming.push(key);
+    for (const kind of ["drift", "implement"]) {
+      const compiled = compiledShell(key, kind);
+      for (const word of driftWorkflow(key).frontmatter.tools.bash) assert.ok(compiled.includes(word), `${kind}-${key}: the lock allows ${word} of tools.bash`);
+      for (const word of allowlist) assert.ok(compiled.includes(word), `${kind}-${key}: the instructions name ${word}, which the lock allows`);
+      if (/The shell runs only/.test(text)) assert.deepEqual([...allowlist].sort(), compiled, `${kind}-${key}: "runs only" names exactly what the lock allows`);
+      for (const command of namedRefused(text)) assert.equal(compiled.includes(command), false, `${kind}-${key}: the instructions call ${command} refused, and the lock does not allow it`);
+    }
+  }
+  assert.deepEqual(naming.sort(), ["ai-cost-oracle", "copilot-lab", "self-improving-agents"], "the upkeeps whose agents were stopped by denied shell calls name their allowlist");
+});
+
+test("a drift project that watches the changelog on github.blog lets its agent reach blog.github.com, where github.blog redirects every changelog URL", () => {
+  // implementation run 49524970132: curl followed the redirect of a changelog post and the firewall refused blog.github.com (awf-sni-guard)
+  const watching = DRIFT_KEYS.filter((key) => driftPreset(key).driftAudit.knowledgeSources.watchUrls.some((entry) => new URL(entry.url).hostname === "github.blog"));
+  assert.deepEqual(watching.sort(), ["copilot-lab", "gh-admin-msft", "self-improving-agents"]);
+  for (const key of watching) {
+    for (const [kind, workflow] of [["drift", driftWorkflow(key)], ["implementation", implementWorkflow(key)]]) {
+      assert.ok(workflow.frontmatter.network.allowed.includes("blog.github.com"), `${key}: the firewall of the ${kind} workflow allows blog.github.com`);
+      const args = workflow.frontmatter.engine.args;
+      assert.ok(args.some((arg, index) => arg === "--allow-url" && args[index + 1] === "blog.github.com"), `${key}: Copilot may reach blog.github.com in the ${kind} workflow`);
+    }
+  }
+});
