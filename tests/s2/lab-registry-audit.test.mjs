@@ -102,6 +102,8 @@ test("the lab audit prompt names the files that the lab's tests keep in step: mo
   const section = /^## Keep coupled files in step\n([\s\S]*?)\n## /m.exec(body())?.[1];
   assert.ok(section, "the rendered prompt has the section");
   assert.match(section, /search `\.github\/` for it with the built-in `grep` tool\. While any file there names it, keep the id in `models:`/);
-  assert.match(section, /make the matching change in its counterpart, following `\.github\/skills\/lab-studio-sync\/SKILL\.md`, then run `node scripts\/check-lab-drift\.mjs --accept` from `lab-studio\/`/);
+  assert.match(section, /make the matching change in its counterpart, following the adaptation rules of `\.github\/skills\/lab-studio-sync\/SKILL\.md`; its `npm` steps cannot run here/);
+  assert.match(section, /Then run `node scripts\/check-lab-drift\.mjs --accept` from `lab-studio\/`/);
+  assert.match(section, /`docs\/token-and-model-guide\.md` must name every id that `models:` lists\./);
   assert.match(section, /Never edit `lab-sources\.json` by hand\./);
 });
