@@ -59,6 +59,7 @@ onboarding:
     - lab-sources.json
     - provenance.json
     - registry.yaml
+    - sync-source.json
 
 # Protected files excluded across drift and implementation PRs (bare names accepted directly by gh-aw v1.2.2 aw.json).
 # sdlc-onboard.md stays pinned to allowed-files (manifest YAML + instructions/**), and package.json, package-lock.json,
@@ -506,6 +507,46 @@ projects:
         bashCommands:
           - python3
 
+  - projectKey: copilot-config
+    repo: johnhain-msft/copilot-config
+    defaultBranch: main
+    deconflictInRepoSchedules: none
+    deconflictWorkflowIds: []
+    driftAudit:
+      enabled: false
+      schedule: "17 */6 * * *"
+      upkeepStrategy: content-and-docs-sync
+      instructions: ""
+      instructionsFile: instructions/copilot-config.md
+      knowledgeSources:
+        watchUrls: []
+        packageManifests: []
+        mcpServers: {}
+      buildCommands: []
+      verifyCommands: []
+      draft: false
+      reviewers: []
+
+  - projectKey: copilot-cloud
+    repo: johnhain-msft/copilot-cloud
+    defaultBranch: main
+    deconflictInRepoSchedules: none
+    deconflictWorkflowIds: []
+    driftAudit:
+      enabled: false
+      schedule: "17 */6 * * *"
+      upkeepStrategy: content-and-docs-sync
+      instructions: ""
+      instructionsFile: null
+      knowledgeSources:
+        watchUrls: []
+        packageManifests: []
+        mcpServers: {}
+      buildCommands: []
+      verifyCommands: []
+      draft: false
+      reviewers: []
+
 dependencyEdges:
   - edgeId: ghec-admin
     upstreamRepo: johnhain-msft/gh-admin-msft
@@ -551,6 +592,52 @@ dependencyEdges:
     allowedFiles:
       - public/ghec-admin/**
     protectedFilesExclude: []
+    autoMerge: false
+    immutableGates:
+      zeroDiffPaths: []
+
+  - edgeId: copilot-cloud
+    upstreamRepo: johnhain-msft/copilot-config
+    upstreamKey: copilot-config
+    upstreamSlug: COPILOT_CONFIG
+    upstreamDefaultBranch: main
+    initialBaselineSha: e58c5accfff1ca77499ea274d7ee96778bda981b
+    downstreamRepo: johnhain-msft/copilot-cloud
+    mode: mechanical
+    schedule: "17 */6 * * *"
+    onCommitOnlyAdvance: noop
+    stateVariable: SDLC_SYNC_STATE_COPILOT_CONFIG
+    provenanceFile: .copilot/sync-source.json
+    provenanceJsonPointer: /commit
+    branchName: sdlc/cascade-copilot-cloud
+    closeOlderKey: sdlc-cascade-copilot-cloud
+    reviewers:
+      - johnhain-msft
+    # The downstream intentionally has no package.json. Skip npm ci, then install Node 22 in runner temp.
+    pythonVersion: "3.12"
+    installDirectories: []
+    setupSteps:
+      - name: Install Node.js 22 without a package manifest
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cloud-node22" node@22 --no-audit --no-fund
+          "$RUNNER_TEMP/cloud-node22/node_modules/.bin/node" --version
+          echo "$RUNNER_TEMP/cloud-node22/node_modules/.bin" >> "$GITHUB_PATH"
+        workingDirectory: .
+    importCommands:
+      - node .cloud-sync/import.mjs <checkout>
+    preflightCommands: []
+    acceptCommands: []
+    buildCommands:
+      - node .cloud-sync/validate.mjs
+    verifyCommands:
+      - node --test .cloud-sync/tests
+    adaptationInstructions: ""
+    allowedFiles:
+      - .copilot/**
+      - .github/plugin/**
+    protectedFilesExclude:
+      - /.copilot/**
+      - /.github/plugin/**
     autoMerge: false
     immutableGates:
       zeroDiffPaths: []

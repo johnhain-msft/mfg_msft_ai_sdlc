@@ -45,7 +45,7 @@ test("AC5: git ls-files lists sdlc.yaml", () => {
   assert.deepEqual(trackedFiles("sdlc.yaml"), ["sdlc.yaml"]);
 });
 
-test("AC5: eight project entries with the named keys and repositories", () => {
+test("AC5: project entries with the named keys and repositories", () => {
   assert.deepEqual(
     manifest.projects.map((project) => [project.projectKey, project.repo]),
     [
@@ -57,6 +57,8 @@ test("AC5: eight project entries with the named keys and repositories", () => {
       ["portfolio", "johnhain-msft/portfolio"],
       ["ai-sdlc", "johnhain-msft/mfg_msft_ai_sdlc"],
       ["ai-cost-oracle", "johnhain-msft/ai-cost-oracle"],
+      ["copilot-config", "johnhain-msft/copilot-config"],
+      ["copilot-cloud", "johnhain-msft/copilot-cloud"],
     ],
   );
 });
@@ -110,12 +112,13 @@ test("AC5: reviewers are non-empty for gh-admin-msft and every project defaults 
   }
 });
 
-test("AC6: six edges, with the named modes, slugs, state variables and files", () => {
+test("AC6: edges, with the named modes, slugs, state variables and files", () => {
   const edges = manifest.dependencyEdges;
-  assert.deepEqual(edges.map((edge) => edge.edgeId), ["ghec-admin", "copilot-lab", "pipeline-showcase", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
-  for (const edge of edges) assert.equal(edge.downstreamRepo, "johnhain-msft/portfolio");
+  assert.deepEqual(edges.map((edge) => edge.edgeId), ["ghec-admin", "copilot-cloud", "copilot-lab", "pipeline-showcase", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
+  for (const edge of edges) assert.equal(edge.downstreamRepo, edge.edgeId === "copilot-cloud" ? "johnhain-msft/copilot-cloud" : "johnhain-msft/portfolio");
   for (const [edgeId, repo, key, slug] of [
     ["ghec-admin", "johnhain-msft/gh-admin-msft", "gh-admin-msft", "GH_ADMIN_MSFT"],
+    ["copilot-cloud", "johnhain-msft/copilot-config", "copilot-config", "COPILOT_CONFIG"],
     ["github-intermediate", "johnhain-msft/gh-github-intermediate", "github-intermediate", "GITHUB_INTERMEDIATE"],
     ["ai-sdlc", "johnhain-msft/mfg_msft_ai_sdlc", "ai-sdlc", "AI_SDLC"],
     ["ai-cost-oracle", "johnhain-msft/ai-cost-oracle", "ai-cost-oracle", "AI_COST_ORACLE"],
@@ -129,6 +132,7 @@ test("AC6: six edges, with the named modes, slugs, state variables and files", (
     assert.equal(edge.upstreamDefaultBranch, "main", edgeId);
   }
   assert.deepEqual(edgeOf(manifest, "ghec-admin").allowedFiles, ["public/ghec-admin/**"]);
+  assert.deepEqual(edgeOf(manifest, "copilot-cloud").allowedFiles, [".copilot/**", ".github/plugin/**"]);
   assert.deepEqual(edgeOf(manifest, "github-intermediate").allowedFiles, ["public/github-intermediate/**"]);
   assert.deepEqual(edgeOf(manifest, "ai-sdlc").allowedFiles, ["public/ai-sdlc/**"]);
   assert.deepEqual(edgeOf(manifest, "ai-cost-oracle").allowedFiles, ["public/ai-cost-oracle/**"]);
@@ -263,7 +267,7 @@ test("AC7: every portfolio edge's verifyCommands list the five portfolio gates i
 });
 
 test("AC7: every portfolio cascade edge runs the narrowed browser gate that ubuntu-latest can run, and no edge runs the full suite", () => {
-  assert.deepEqual(manifest.dependencyEdges.filter((edge) => edge.mode === "mechanical").map((edge) => edge.edgeId), ["ghec-admin", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
+  assert.deepEqual(manifest.dependencyEdges.filter((edge) => edge.mode === "mechanical").map((edge) => edge.edgeId), ["ghec-admin", "copilot-cloud", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
   for (const edge of manifest.dependencyEdges.filter((e) => e.downstreamRepo === "johnhain-msft/portfolio")) {
     assert.equal(edge.verifyCommands.includes(NARROWED_BROWSER_GATE), true, `${edge.edgeId}: the narrowed gate`);
     assert.equal(edge.verifyCommands.includes("npm run test:browser"), false, `${edge.edgeId}: the full suite`);

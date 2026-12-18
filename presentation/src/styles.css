@@ -399,7 +399,7 @@ body.print .fragment { opacity: 1; }
 
 /* ---- decision tree ----------------------------------------------------------------------------------- */
 .decision { display: grid; grid-template-columns: 1.1fr 1fr; gap: 44px; align-items: stretch; width: 100%; }
-.decision-panel { background: var(--surface); background: linear-gradient(165deg, var(--surface-hi), var(--surface) 60%); border: 1px solid var(--line); border-radius: 28px; padding: 56px 60px; display: flex; flex-direction: column; justify-content: center; gap: 34px; min-height: 640px; box-shadow: var(--card-shadow); }
+.decision-panel { background: var(--surface); background: linear-gradient(165deg, var(--surface-hi), var(--surface) 60%); border: 1px solid var(--line); border-radius: 28px; padding: 56px 60px; display: flex; flex-direction: column; justify-content: center; gap: 34px; min-height: 600px; box-shadow: var(--card-shadow); }
 .decision-steps { display: flex; gap: 14px; margin: 0; }
 .dstep-dot { width: 20px; height: 20px; border-radius: 50%; background: var(--line-strong); }
 .dstep-dot.is-on { background: var(--accent); box-shadow: 0 0 0 6px var(--accent-soft); }
@@ -419,9 +419,9 @@ body.print .fragment { opacity: 1; }
 .outcome.is-dim { background: transparent; border-color: var(--line); border-left-color: var(--line-strong); box-shadow: none; }
 .decision-result { color: var(--text); }
 /* The fleet's edges, as buttons inside the card of the mode they run in. Pressing one walks the tree to its answer. */
-.edge-list { list-style: none; margin: 16px 0 0 !important; padding: 0 !important; display: flex; flex-wrap: wrap; gap: 12px; }
+.edge-list { list-style: none; margin: 16px 0 0 !important; padding: 0 !important; display: flex; flex-wrap: wrap; gap: 10px; }
 .slide-body .edge-list li { margin: 0; padding: 0; }
-.edge-chip { font-family: var(--font-mono); font-size: 25px; line-height: 1.2; color: var(--text); background: var(--code-bg); border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 9px 20px; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; box-shadow: inset 0 1px 0 var(--rim); }
+.edge-chip { font-family: var(--font-mono); font-size: 23px; line-height: 1.2; color: var(--text); background: var(--code-bg); border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 8px 16px; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; box-shadow: inset 0 1px 0 var(--rim); }
 .edge-chip:hover { border-color: var(--tone); }
 .edge-chip.is-picked { background: var(--tone); border-color: var(--tone); color: var(--accent-ink); font-weight: 700; }
 

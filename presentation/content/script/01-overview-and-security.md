@@ -24,13 +24,13 @@ SOURCE: README.md · plan.md
 
 SHOW: Two columns of text, then three number tiles underneath.
 
-Picture six upstream repositories: a GitHub Enterprise administration workshop, a Copilot lab, a pipeline showcase, a GitHub Intermediate workshop, an AI cost-prediction plugin, and this orchestrator repository itself. They span a personal GitHub account and a community organization.
+Picture seven upstream repositories: a GitHub Enterprise administration workshop, a Copilot lab, a pipeline showcase, a GitHub Intermediate workshop, an AI cost-prediction plugin, the cloud configuration source, and this orchestrator repository itself. They span a personal GitHub account and a community organization.
 
-Suppose each one ran its own cron job against vendor docs. You'd end up with six slightly different schedules, six sets of secrets, and six places for a failure to hide, and nobody would be watching the gaps between them. That's the left column.
+Suppose each one ran its own cron job against vendor docs. You'd end up with seven slightly different schedules, seven sets of secrets, and seven places for a failure to hide, and nobody would be watching the gaps between them. That's the left column.
 
 The right column is the downstream half. Somebody merges a fix upstream, and the site that embeds the compiled output never hears about it. It stays pinned to an old commit until someone happens to remember.
 
-The tiles underneath: seven repositories, six upstreams feeding one downstream, the portfolio. One of the six is this orchestrator repository itself. A single manifest, sdlc.yaml, describes every one of them and every dependency between them. The last tile is a zero because there are no webhook servers anywhere. Everything runs as a GitHub Actions workflow, and the manifest generates all of them except the merge bridge and this repository's own CI.
+The tiles underneath: nine repositories, seven upstreams feeding two downstreams, the portfolio and the private cloud configuration. One upstream is this orchestrator repository itself. A single manifest, sdlc.yaml, describes every one of them and every dependency between them. The last tile is a zero because there are no webhook servers anywhere. Everything runs as a GitHub Actions workflow, and the manifest generates all of them except the merge bridge and this repository's own CI.
 
 Changing a watch URL or adding a dependency is one pull request: the manifest edit and the workflows the reconciler regenerates from it. A reviewer reads the diff, and nobody edits a generated workflow by hand.
 
@@ -54,7 +54,7 @@ Left to right is the life of a change.
 
 DO: Hover S2.
 
-S2 watches the upstream repositories on the left that have a drift audit enabled. On a schedule it checks each one against the live documentation it depends on and files a drift report when it finds something, and a second workflow turns that report into one pull request on the same repository when something survives the research. A person reviews and merges.
+S2 watches the upstream repositories on the left that have a drift audit enabled. On a schedule it checks each one against the live documentation it depends on and files a drift report when it finds something, and a second workflow turns that report into one pull request on the same repository when something survives the research. The cloud configuration source is poll-only: it has no drift audit. A person reviews and merges.
 
 DO: Hover S3.
 
@@ -62,11 +62,11 @@ When one of those pull requests merges, S3 learns about it two ways. A merge in 
 
 DO: Hover S4.
 
-S4 is the cascade. It carries the new upstream revision into the downstream repository, either by running an import script or with a bounded agent that adapts files. All six upstreams feed the portfolio. Either way it ends by opening a pull request on that downstream when there is something to change, and a person merges that too.
+S4 is the cascade. It carries the new upstream revision into the downstream repository, either by running an import script or with a bounded agent that adapts files. The portfolio receives the existing edges; the private cloud configuration has its own mechanical edge. Either way it ends by opening a pull request on that downstream when there is something to change, and a person merges that too.
 
 DO: Hover S5.
 
-Along the bottom is S5: the commands that bootstrap the fleet and onboard new repositories. The purple dashed arrow is this repository, the sixth upstream, cascading itself into the portfolio. We'll come back to it near the end.
+Along the bottom is S5: the commands that bootstrap the fleet and onboard new repositories. The purple dashed arrow is this repository, also an upstream, cascading itself into the portfolio. We'll come back to it near the end.
 
 The callout covers where state lives: in repository Actions variables, one per upstream. Each holds a single small object with fourteen fields, including the last revision seen, the ETag, and a failure count. Every update goes through one script. There's no database, so there's nothing else to back up.
 

@@ -114,7 +114,7 @@ test("61f0678: the other drift workflows keep the allowlist that cd, git, node a
   }
 });
 
-test("9a49f71: the mechanical cascades run the browser gate that ubuntu-latest can run, in the workflow, in its lock and in the router that dispatches them", () => {
+test("9a49f71: the portfolio mechanical cascades run the browser gate that ubuntu-latest can run, in the workflow, in its lock and in the router that dispatches them", () => {
   for (const id of ["cascade-mechanical-ghec-admin", "cascade-mechanical-github-intermediate", "cascade-mechanical-ai-sdlc", "cascade-mechanical-ai-cost-oracle"]) {
     for (const [label, workflow] of versions(`${id}.md`)) {
       const posts = workflow.frontmatter["post-steps"];
@@ -126,9 +126,9 @@ test("9a49f71: the mechanical cascades run the browser gate that ubuntu-latest c
     assert.equal(steps.some((step) => /test:browser/.test(String(step.run ?? ""))), false, `${id}: and not the full suite`);
   }
   const router = YAML.parse(readText(abs(W, "cascade-router.yml")));
-  const mechanical = router.jobs.route.strategy.matrix.include.filter((edge) => edge.mode === "mechanical");
+  const mechanical = router.jobs.route.strategy.matrix.include.filter((edge) => edge.mode === "mechanical" && edge.downstreamRepo === "johnhain-msft/portfolio");
   assert.deepEqual(mechanical.map((edge) => edge.edgeId), ["ghec-admin", "github-intermediate", "ai-sdlc", "ai-cost-oracle"]);
-  for (const edge of mechanical.filter((e) => e.downstreamRepo === "johnhain-msft/portfolio")) assert.equal(edge.verifyCommands.at(-1), BROWSER_GATE, edge.edgeId);
+  for (const edge of mechanical) assert.equal(edge.verifyCommands.at(-1), BROWSER_GATE, edge.edgeId);
 });
 
 test("9a49f71: the AI cascades also run the narrowed browser gate that ubuntu-latest can run, without the full Segoe UI browser suite", () => {
@@ -177,7 +177,7 @@ test("43926158616: the safe-outputs token of every drift and implementation work
 
 test("43926158616: the cascades, whose token has the orchestrator's owner, still name the central repository and the downstream one", () => {
   const names = [...rendered.files.keys()].filter((name) => /\/cascade-(?:ai|mechanical)-[^/]+\.md$/.test(name));
-  assert.equal(names.length, 6, "all six cascade workflows are covered");
+  assert.equal(names.length, presetManifest().dependencyEdges.length, "all cascade workflows are covered");
   for (const name of names) {
     const id = name.split("/").pop().replace(/\.md$/, "");
     const downstream = parseWorkflow(rendered.files.get(name)).frontmatter["safe-outputs"]["create-pull-request"]["target-repo"].split("/")[1];
@@ -275,7 +275,7 @@ function cascadeShellCommands(id) {
 
 test("43933185358: every mechanical cascade lets its agent run command -v, in the workflow and in its lock, so that the agent can look for the importer before it runs it", () => {
   const ids = [...rendered.files.keys()].filter((name) => /\/cascade-mechanical-[^/]+\.md$/.test(name)).map((name) => name.split("/").pop().replace(/\.md$/, ""));
-  assert.deepEqual(ids.sort(), ["cascade-mechanical-ai-cost-oracle", "cascade-mechanical-ai-sdlc", "cascade-mechanical-ghec-admin", "cascade-mechanical-github-intermediate"]);
+  assert.deepEqual(ids.sort(), presetManifest().dependencyEdges.filter((edge) => edge.mode === "mechanical").map((edge) => `cascade-mechanical-${edge.edgeId}`).sort());
   for (const id of ids) {
     for (const [label, workflow] of versions(`${id}.md`)) assert.ok(workflow.frontmatter.tools.bash.includes("command"), `${id} ${label}`);
     assert.ok(cascadeShellCommands(id).includes("command"), `${id}: the lock lets the agent run command`);
@@ -287,7 +287,7 @@ test("43933185358: every mechanical cascade lets its agent run command -v, in th
 
 test("QA: every rendered and compiled drift or cascade disables automatic failure issues and carries the generated-bundle patch limit", () => {
   const names = [...rendered.files.keys()].filter((name) => /\/(?:drift-|cascade-(?:ai-|mechanical-)).*\.md$/.test(name));
-  assert.equal(names.length, 11, "all five drift and six cascade workflows are covered");
+  assert.equal(names.length, DRIFT_PROJECTS.length + presetManifest().dependencyEdges.length, "all drift and cascade workflows are covered");
   for (const name of names) {
     const id = name.split("/").pop().replace(/\.md$/, "");
     for (const [label, workflow] of versions(`${id}.md`)) {
@@ -328,7 +328,7 @@ test("FinOps, model pins, detectionModel and protected-files: opus, detectionMod
     assert.ok(first.includes('"agent_model":"opus"'), `${id}: compiled lock pins agent_model opus`);
   }
   const allWorkflows = [...rendered.files.keys()].filter((file) => file.endsWith(".md")).map((file) => file.split("/").pop().replace(/\.md$/, ""));
-  assert.equal(allWorkflows.length, 17);
+  assert.equal(allWorkflows.length, rendered.workflows.length);
   for (const id of allWorkflows) {
     const workflow = readWorkflow(`${id}.md`);
     assert.equal(workflow.frontmatter["max-ai-credits"], 2000, `${id}: max-ai-credits`);

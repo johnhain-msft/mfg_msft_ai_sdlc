@@ -155,23 +155,26 @@ const svgIcon = (name, cls) => `<svg class="${cls}" viewBox="0 0 48 48" width="4
 const calloutIcon = (kind) => `<svg class="callout-icon" viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${CALLOUT_ICONS[kind] || CALLOUT_ICONS.note}</svg>`;
 
 const GLYPHS = {
-  // seven repositories around the orchestrator hub: six upstreams flow in, one downstream receives
+  // nine repositories around the orchestrator hub: seven upstreams flow in, two downstreams receive
   fleet: `<svg class="glyph-svg" viewBox="0 0 640 640" width="640" height="640" aria-hidden="true" focusable="false">
 <circle class="g-ring" cx="320" cy="320" r="268"/>
 <circle class="g-ring g-ring-inner" cx="320" cy="320" r="176"/>
 <g class="g-edges">
-<path d="M194 83L320 320"/><path d="M121 140L320 320"/><path d="M72 218L320 320"/><path d="M52 308L320 320"/><path d="M64 400L320 320"/><path d="M107 482L320 320"/>
-<path class="g-edge-out" d="M320 320L538 400"/>
+<path d="M194 83L320 320"/><path d="M121 140L320 320"/><path d="M72 218L320 320"/><path d="M52 308L320 320"/><path d="M64 400L320 320"/><path d="M107 482L320 320"/><path d="M178 550L320 320"/>
+<path class="g-edge-out" d="M320 320L538 400"/><path class="g-edge-out" d="M320 320L538 240"/>
 </g>
-<g class="g-dots"><circle cx="257" cy="202" r="7"/><circle cx="221" cy="230" r="7"/><circle cx="196" cy="269" r="7"/><circle cx="186" cy="314" r="7"/><circle cx="192" cy="360" r="7"/><circle cx="214" cy="401" r="7"/><circle cx="446" cy="366" r="7"/></g>
+<g class="g-dots"><circle cx="257" cy="202" r="7"/><circle cx="221" cy="230" r="7"/><circle cx="196" cy="269" r="7"/><circle cx="186" cy="314" r="7"/><circle cx="192" cy="360" r="7"/><circle cx="214" cy="401" r="7"/><circle cx="249" cy="435" r="7"/><circle cx="446" cy="366" r="7"/><circle cx="446" cy="274" r="7"/></g>
 <g class="g-nodes">
-<circle class="g-node" cx="194" cy="83" r="26"/><circle class="g-node" cx="121" cy="140" r="26"/><circle class="g-node" cx="72" cy="218" r="26"/><circle class="g-node" cx="52" cy="308" r="26"/><circle class="g-node" cx="64" cy="400" r="26"/><circle class="g-node" cx="107" cy="482" r="26"/>
+<circle class="g-node" cx="194" cy="83" r="26"/><circle class="g-node" cx="121" cy="140" r="26"/><circle class="g-node" cx="72" cy="218" r="26"/><circle class="g-node" cx="52" cy="308" r="26"/><circle class="g-node" cx="64" cy="400" r="26"/><circle class="g-node" cx="107" cy="482" r="26"/><circle class="g-node" cx="178" cy="550" r="26"/>
 <circle class="g-hub" cx="320" cy="320" r="58"/><circle class="g-hub-core" cx="320" cy="320" r="18"/>
 <circle class="g-node-bg" cx="572" cy="412" r="36"/>
 <circle class="g-node g-node-out" cx="572" cy="412" r="36"/>
+<circle class="g-node-bg" cx="572" cy="228" r="36"/>
+<circle class="g-node g-node-out" cx="572" cy="228" r="36"/>
 </g>
 <text class="g-label g-label-mono" x="320" y="408" font-size="22" text-anchor="middle">sdlc.yaml</text>
 <text class="g-label" x="628" y="478" font-size="22" text-anchor="end">portfolio</text>
+<text class="g-label" x="628" y="184" font-size="22" text-anchor="end">copilot-cloud</text>
 </svg>`,
 };
 
