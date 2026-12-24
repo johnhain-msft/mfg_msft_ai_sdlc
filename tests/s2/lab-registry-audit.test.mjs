@@ -81,3 +81,29 @@ test("AC16: the registry audit is not given any of the lab's scheduled workflows
   assert.match(body(), /Never edit, recompile or delete anything under `\.github\/workflows\/`/);
   assert.equal(fs.existsSync(abs(".github", "workflows", "weekly-content-audit.md")), false);
 });
+
+test("the lab audit prompt routes inspection to the built-in tools and has the agent write its report copy and its dry run with the edit tool", () => {
+  // runs 49158934380 and 50069059187: the agent inspected through shell loops and pipelines with python3, xargs, tr and cp, Copilot refused
+  // them, and the denials ended the run before it published anything
+  const text = body();
+  const inspection = /^## Inspect with the built-in tools\n([\s\S]*?)\n## /m.exec(text)?.[1];
+  assert.ok(inspection, "the rendered prompt has the inspection guidance");
+  assert.match(inspection, /Do not use the shell to inspect the lab checkout or the files under `\/tmp\/gh-aw\/agent\/`/);
+  assert.match(inspection, /built-in `glob`.*`grep`.*`view`/);
+  assert.match(inspection, /Do not install dependencies or run tests in the agent sandbox/);
+  assert.match(inspection, /If a shell call is denied, do not retry it or try a variant/);
+  assert.match(text, /Use the built-in edit tool to write the same Markdown as `docs\/_meta\/audit-report\.md` to `\/tmp\/gh-aw\/agent\/audit-report\.md`, including in a dry run\. Do not use `cp`/);
+  assert.match(text, /under the key `proposal` of `\/tmp\/gh-aw\/agent\/dry-run-proposal\.json`, which exists already: change it with the edit tool/);
+});
+
+test("the lab audit prompt names the files that the lab's tests keep in step: model ids under .github/ against the registry, and each lab against Lab Studio", () => {
+  // dry run 50165019089: the agent replaced retired model ids and edited three labs, and the gate failed twice: .github/ still named an id that it had
+  // removed from the registry, and lab-studio/lab-sources.json no longer matched the labs
+  const section = /^## Keep coupled files in step\n([\s\S]*?)\n## /m.exec(body())?.[1];
+  assert.ok(section, "the rendered prompt has the section");
+  assert.match(section, /search `\.github\/` for it with the built-in `grep` tool\. While any file there names it, keep the id in `models:`/);
+  assert.match(section, /make the matching change in its counterpart, following the adaptation rules of `\.github\/skills\/lab-studio-sync\/SKILL\.md`; its `npm` steps cannot run here/);
+  assert.match(section, /Then run `node scripts\/check-lab-drift\.mjs --accept` from `lab-studio\/`/);
+  assert.match(section, /`docs\/token-and-model-guide\.md` must name every id that `models:` lists\./);
+  assert.match(section, /Never edit `lab-sources\.json` by hand\./);
+});

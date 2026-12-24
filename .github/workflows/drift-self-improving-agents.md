@@ -31,6 +31,7 @@ max-ai-credits: 2000
 max-daily-ai-credits: 10000
 network:
   allowed:
+    - blog.github.com
     - docs.github.com
     - github.blog
     - github.com
@@ -160,6 +161,8 @@ engine:
   env:
     COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
   args:
+    - --allow-url
+    - blog.github.com
     - --allow-url
     - docs.github.com
     - --allow-url
@@ -311,7 +314,11 @@ You evaluate the lab's own AI building blocks (custom agents, skills and prompt 
 
 Do not use the shell for checkout inspection, even for one-off checks. Pass paths in the lab checkout directly to the built-in `glob` tool to list files or check whether a path exists, `grep` to search file contents, and `view` to read files or line ranges. Call these tools separately instead of batching reads in a shell loop or pipeline. In particular, use `view` for line ranges instead of `sed`.
 
+The shell runs only `cat`, `cd`, `curl`, `date`, `echo`, `find`, `git`, `grep`, `head`, `ls`, `node`, `printf`, `pwd`, `sort`, `tail`, `uniq`, `wc` and `yq`. Every command in a pipeline or loop must be one of them, so `sed`, `cut`, `tr`, `xargs`, `cp`, `python3`, `npm` and `npx` are refused, and a command substitution inside a quoted string, such as `echo "$(grep ...)"`, has been refused even when every command in it is on the list. Use the shell for `git`, for the `node` command named below, and to fetch a source with `curl`, filtered with `grep`, `head` or `tail`, and use literal paths rather than shell variables.
+
 Do not use `npm` or `npx` to probe or run tests in the agent sandbox. The workflow runs the validator and test suite after the agent exits. If a shell call is denied, do not retry it or try a variant. Switch to a built-in tool for the check, or record the limitation in the report and continue the audit if no permitted tool can perform it.
+
+The lab's tests also fail when coupled files disagree. A model id that you write under `.github/` must be one that the `models:` block of `docs/_meta/registry.yaml` lists. When you change a lab's markdown (`labs/labNN.md`), make the matching change in its Lab Studio counterpart, `lab-studio/client/src/labs/labNN.tsx`, following the adaptation rules of `.github/skills/lab-studio-sync/SKILL.md` (its `npm` steps cannot run here), then run `node scripts/check-lab-drift.mjs --accept` from `lab-studio/` to record the new hashes in `lab-studio/lab-sources.json`, which you never edit by hand.
 
 ## The five drift signals
 
@@ -367,6 +374,7 @@ Snapshots of these pages are in `/tmp/gh-aw/agent/sources/` (see `manifest.json`
 
 - GitHub changelog (changelog): https://github.blog/changelog/
 - GitHub changelog feed (feed): https://github.blog/changelog/feed/
+- GitHub changelog feed (canonical host) (feed): https://blog.github.com/changelog/feed/
 - GitHub Copilot documentation (docs): https://docs.github.com/en/copilot
 - GitHub Agentic Workflows releases (release-notes): https://github.com/github/gh-aw/releases
 
