@@ -26,6 +26,7 @@ jobs:
       matrix:
         upstreamKey:
           - gh-admin-msft
+          - copilot-config
           - copilot-lab
           - pipeline-showcase
           - github-intermediate
@@ -63,6 +64,32 @@ jobs:
               - npm test
               - npm run test:studio
               - npx playwright test tests/browser/sites.spec.ts
+          - edgeId: copilot-cloud
+            upstreamRepo: johnhain-msft/copilot-config
+            upstreamKey: copilot-config
+            upstreamSlug: COPILOT_CONFIG
+            upstreamDefaultBranch: main
+            initialBaselineSha: e58c5accfff1ca77499ea274d7ee96778bda981b
+            downstreamRepo: johnhain-msft/copilot-cloud
+            mode: mechanical
+            schedule: 17 */6 * * *
+            onCommitOnlyAdvance: noop
+            stateVariable: SDLC_SYNC_STATE_COPILOT_CONFIG
+            provenanceFile: .copilot/sync-source.json
+            provenanceJsonPointer: /commit
+            onBots:
+              - mfg-msft-ai-sdlc[bot]
+            branchName: sdlc/cascade-copilot-cloud
+            closeOlderKey: sdlc-cascade-copilot-cloud
+            reviewers:
+              - johnhain-msft
+            importCommands:
+              - node .cloud-sync/import.mjs <checkout>
+            preflightCommands: []
+            buildCommands:
+              - node .cloud-sync/validate.mjs
+            verifyCommands:
+              - node --test .cloud-sync/tests
           - edgeId: copilot-lab
             upstreamRepo: ms-mfg-community/day-in-the-life-copilot-lab
             upstreamKey: copilot-lab

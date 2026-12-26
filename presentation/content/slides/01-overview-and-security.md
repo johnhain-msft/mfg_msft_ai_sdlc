@@ -40,7 +40,7 @@ Merged upstream fixes leave portfolio bundles pinned to stale commits.
 :::
 
 :::stats
-7 | Tracked Fleet Repos | 6 upstreams + 1 downstreams
+9 | Tracked Fleet Repos | 7 upstreams + 2 downstreams
 1 | Declarative Manifest | `sdlc.yaml` owns every edge
 0 | Webhook Servers | 100% GitHub Actions native
 :::
