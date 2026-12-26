@@ -147,6 +147,8 @@ test("AC64: the showcase prompt has the agent read the saved upstream runs, upda
   assert.ok(body.includes("GET /repos/ms-mfg-community/github-pipeline-showcase/actions/runs"));
   assert.ok(body.includes("/tmp/gh-aw/agent/upstream-runs.json"));
   assert.ok(body.includes('the runs that RUNS may name are in /tmp/gh-aw/agent/run-candidates.json, one on each line under "choices"'));
+  assert.ok(body.includes("For each entry take the newest run that shows what the entry is for"));
+  assert.ok(body.includes("The page shows the story of each entry, so rewrite it when it is not true of the run that you chose"));
   assert.ok(body.includes('A choice with "unread" results cannot take the place of an entry that shows them: keep the run that is recorded there'));
   assert.ok(body.includes("update RUNS (the id and story of each entry, lines 15 to 27 of experiences/pipeline-showcase/capture/fetch-run-data.mjs)"));
   assert.ok(body.includes("tests/pipeline-showcase.test.ts, keeping the lines before the first describe(, every describe( header and the two locked describe blocks"));

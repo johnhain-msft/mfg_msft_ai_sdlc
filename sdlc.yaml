@@ -1005,7 +1005,9 @@ dependencyEdges:
       When upstream runs advanced, update RUNS (the id and story of each entry, lines 15 to 27 of experiences/pipeline-showcase/capture/fetch-run-data.mjs)
       and the matching expectations in tests/pipeline-showcase.test.ts, keeping the lines before the first describe(, every describe( header
       and the two locked describe blocks (the animated SVG and the sanitization blocks) byte for byte.
-      Take ids from the choices only, and only a run whose workflow, event, status and jobs are what the story of the entry tells.
+      Take ids from the choices only. For each entry take the newest run that shows what the entry is for: its key says it (cd-waiting is a run that waits at the prod gate now,
+      cd-queued a run that is queued behind it now), and the tests say which jobs it needs. Keep the recorded run when no choice fits.
+      The page shows the story of each entry, so rewrite it when it is not true of the run that you chose.
       A choice with "unread" results cannot take the place of an entry that shows them: keep the run that is recorded there.
       Then write { "repository": "ms-mfg-community/github-pipeline-showcase", "commit": "$UPSTREAM_SHA" } to experiences/pipeline-showcase/content/provenance.json,
       run node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json from the repository root (it reads that file and needs no network
