@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { engineFile } from "../helpers/instance.mjs";
+import { findBash } from "../s3/helpers/git-world.mjs";
 import { readJson } from "./helpers/fixtures.mjs";
 import { AI, ALL_SCOPES, DOWNSTREAM, edgeOf, manifest } from "./helpers/workflows.mjs";
 
@@ -180,6 +181,70 @@ test("AC68: each edge's verifyCommands are the ten commands that follow the help
   }
   assert.equal(edgeOf(AI[0]).verifyCommands.length, 15);
   assert.equal(edgeOf(AI[1]).verifyCommands.length, 14);
+});
+
+test("AC28/AC66/AC69: the checks of the committed change read HEAD, so they also judge a dry run, whose agent committed nothing", () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-dry-run-checks-"));
+  try {
+    const portfolio = path.join(scratch, "portfolio");
+    const write = (files) => {
+      for (const [file, content] of Object.entries(files)) {
+        const target = path.join(portfolio, ...file.split("/"));
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content);
+      }
+    };
+    const git = (...args) => {
+      const run = spawnSync("git", ["-C", portfolio, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      return run.stdout.trim();
+    };
+    const commit = (files) => {
+      write(files);
+      git("add", "--all");
+      git("commit", "--quiet", "--message", "fixture");
+      return git("rev-parse", "HEAD");
+    };
+    const capture = "experiences/pipeline-showcase/capture/fetch-run-data.mjs";
+    const data = "experiences/pipeline-showcase/content/run-data.json";
+    const provenance = "experiences/pipeline-showcase/content/provenance.json";
+    const runs = (id) => `const RUNS = [\n  { key: "ci", id: ${id} },\n];\n`;
+    const record = (sha) => JSON.stringify({ repository: "ms-mfg-community/github-pipeline-showcase", commit: sha });
+    const upstream = "b".repeat(40);
+    fs.mkdirSync(portfolio);
+    git("init", "--quiet");
+    const base = commit({ [capture]: runs(1), [data]: "{}\n", [provenance]: record("a".repeat(40)) });
+    const check = (spec, name) => {
+      const command = edgeOf(spec).verifyCommands.find((entry) => entry.startsWith(`# post-run check: ${name}`));
+      assert.ok(command, `${spec.id}: ${name}`);
+      // a dry run: the head of the agent is the base, and HEAD is the commit that holds what the agent left uncommitted
+      return spawnSync(findBash(), ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
+        cwd: portfolio,
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_WORKSPACE: scratch, BASE_SHA: base, AGENT_HEAD_SHA: base, UPSTREAM_SHA: upstream },
+      });
+    };
+    const RUNS_CHECK = "a changed RUNS list needs a re-captured run-data.json";
+    const PROVENANCE_CHECK = "committed provenance records upstream_sha";
+
+    for (const [spec, name] of [[AI[1], RUNS_CHECK], [AI[1], PROVENANCE_CHECK], [AI[0], PROVENANCE_CHECK]]) assert.equal(check(spec, name).status, 0, `${spec.id}: nothing to check when nothing changed`);
+
+    commit({ [capture]: runs(2) });
+    for (const [spec, name, expected] of [
+      [AI[1], RUNS_CHECK, /RUNS ids changed but run-data\.json was not re-captured/],
+      [AI[1], PROVENANCE_CHECK, /provenance\.json does not record the upstream sha/],
+      [AI[0], PROVENANCE_CHECK, /provenance file is missing or unparseable/],
+    ]) {
+      const refused = check(spec, name);
+      assert.equal(refused.status, 1, `${spec.id}: ${name}`);
+      assert.match(refused.stderr, expected);
+    }
+
+    commit({ [data]: '{"runs":[2]}\n', [provenance]: record(upstream) });
+    for (const name of [RUNS_CHECK, PROVENANCE_CHECK]) assert.equal(check(AI[1], name).status, 0, name);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
 });
 
 test("AC62/AC68: the copilot-lab Studio UI post-run check executes and fails when hosted session or lesson wiring is dropped", () => {

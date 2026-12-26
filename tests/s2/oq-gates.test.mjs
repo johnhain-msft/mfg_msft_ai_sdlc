@@ -144,7 +144,7 @@ test("OQ36", (t) => {
     const block = driftWorkflow(key).frontmatter["safe-outputs"]["create-pull-request"];
     assert.strictEqual(block["preserve-branch-name"], true, `AC2/AC25: ${key}`);
     assert.strictEqual(block["recreate-ref"], false, `AC2/AC25: ${key}: an earlier pull request stays open`);
-    assert.strictEqual(block["fallback-as-issue"], true);
+    assert.strictEqual(block["fallback-as-issue"], false, `AC31: ${key}: a pull request that cannot be published fails the run`);
   }
   const collision = [["already exists and", "preserve-branch-name is enabled"].join(" "), ["push", "failed"].join("_"), ["error", "type"].join("_"), ["Remote", "branch"].join(" ")];
   for (const { file, text } of SUITE_CODE()) for (const phrase of collision) assert.equal(text.includes(phrase), false, `${file} asserts what a remote-branch collision does: ${phrase}`);
