@@ -101,7 +101,11 @@ test("the lab audit prompt names the files that the lab's tests keep in step: mo
   // removed from the registry, and lab-studio/lab-sources.json no longer matched the labs
   const section = /^## Keep coupled files in step\n([\s\S]*?)\n## /m.exec(body())?.[1];
   assert.ok(section, "the rendered prompt has the section");
-  assert.match(section, /search `\.github\/` for it with the built-in `grep` tool\. While any file there names it, keep the id in `models:`/);
+  assert.match(section, /search `\.github\/` for it with the built-in `grep` tool/);
+  // the lab keeps retired ids in retired_models and its tests refuse one in a tier; until then this prompt told the agent to keep them in models
+  assert.match(section, /A retired id moves to `retired_models:`/);
+  assert.match(section, /never put an id that `retired_models:` lists back into `models:`/);
+  assert.doesNotMatch(section, /keep the id in `models:`/);
   assert.match(section, /make the matching change in its counterpart, following the adaptation rules of `\.github\/skills\/lab-studio-sync\/SKILL\.md`; its `npm` steps cannot run here/);
   assert.match(section, /Then run `node scripts\/check-lab-drift\.mjs --accept` from `lab-studio\/`/);
   assert.match(section, /`docs\/token-and-model-guide\.md` must name every id that `models:` lists\./);
