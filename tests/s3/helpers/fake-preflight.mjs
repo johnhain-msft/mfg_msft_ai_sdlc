@@ -67,7 +67,7 @@ function answerOf(command, changed) {
   if (/sync:workshop-source/.test(command)) return { code: 1, stdout: changed ? CHANGED_REPORT : CLEAN_REPORT }; // a report-shaped command: a classifier reads it
   if (/lab-studio-drift\.mjs/.test(command)) return { code: Number(changed), stdout: `${JSON.stringify(changed ? DRIFT : IN_SYNC)}\n` }; // a helper whose exit code is the verdict
   if (/^gh api /.test(command)) return { code: 0, stdout: JSON.stringify({ total_count: 1, workflow_runs: [{ id: changed ? 41 : 40, name: "build", status: "completed", conclusion: "success" }] }) }; // a listing for a classifier
-  if (/fetch-run-data\.mjs --candidates$/.test(command)) return { code: 0, stdout: '{"choices": []}\n' }; // what the agent composes a snapshot from: it exits 0 whatever it found
+  if (/fetch-run-data\.mjs --candidates \|\| exit 2$/.test(command)) return { code: 0, stdout: '{"choices": []}\n' }; // what the agent composes a snapshot from: it exits 0 whatever it found
   if (/^git /.test(command)) return { code: Number(changed), stdout: "" }; // a plain command whose exit code is the verdict
   throw new Error(`the fake has no answer for the command ${command}`);
 }
@@ -78,9 +78,13 @@ function answerOf(command, changed) {
  * environment that the router promises it (SDLC_PREFLIGHT_*) and for the report files that the router wrote for it.
  * @param {object} declared the edge of the manifest (preflightCommands, preflightChecks)
  * @param {boolean[]} [changes]
+ * @param {Record<number, number>} [codes] the exit code of a command, by its position, when it is not the one of its answer
  */
-export function declaredPreflight(declared, changes = declared.preflightCommands.map(() => true)) {
-  const answers = declared.preflightCommands.map((command, index) => ({ command, ...answerOf(command, changes[index]) }));
+export function declaredPreflight(declared, changes = declared.preflightCommands.map(() => true), codes = {}) {
+  const answers = declared.preflightCommands.map((command, index) => {
+    const answer = answerOf(command, changes[index]);
+    return { command, ...answer, code: codes[index] ?? answer.code };
+  });
   const commandResponses = answers.map((answer) => ({ match: exact(expanded(answer.command)), code: answer.code, stdout: answer.stdout }));
   const classifierResponses = (declared.preflightChecks ?? []).flatMap((check, index) =>
     check.classifier

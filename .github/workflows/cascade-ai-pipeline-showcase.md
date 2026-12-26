@@ -148,7 +148,7 @@ pre-agent-steps:
       set +e
       ( gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100" ) > /tmp/gh-aw/agent/preflight-1.txt 2>&1
       rc1=$?
-      ( node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates ) > /tmp/gh-aw/agent/preflight-2.txt 2>&1
+      ( node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates || exit 2 ) > /tmp/gh-aw/agent/preflight-2.txt 2>&1
       rc2=$?
       set -e
       cp /tmp/gh-aw/agent/preflight-1.txt /tmp/gh-aw/agent/upstream-runs.json
@@ -717,7 +717,7 @@ Read the artifacts under `/tmp/gh-aw/agent/` first. They were captured before yo
 - `upstream-diff.txt`: the changed upstream files of `previous_sha..upstream_sha`, with their status.
 - `existing-pr.json`: the open pull request for the branch of this workflow, or `null`.
 - `upstream-runs.json` (also `preflight-1.txt`): the output of `gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100"`.
-- `run-candidates.json` (also `preflight-2.txt`): the output of `node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates`.
+- `run-candidates.json` (also `preflight-2.txt`): the output of `node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates || exit 2`.
 - `preflight-exit-codes.txt`: the exit codes of those commands. An exit code of 1 is a drift report for you to act on, not a failure.
 
 The variables `UPSTREAM_DIR`, `UPSTREAM_SHA`, `PREVIOUS_SHA`, `BASE_SHA` and `BRANCH_NAME` are exported for you. The upstream checkout `$UPSTREAM_DIR` is read-only: never write to it.

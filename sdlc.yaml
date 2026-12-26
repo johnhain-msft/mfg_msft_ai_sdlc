@@ -924,14 +924,15 @@ dependencyEdges:
     importCommands: []
     preflightCommands:
       - gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100"
-      - node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates
+      - node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates || exit 2
     # The runs listing is judged by the classifier: a completed run newer than the newest recorded run of its own workflow, or a capture that differs from the committed
     # snapshot, is drift; an unchanged snapshot is recorded as noop-unchanged-snapshot.
     preflightChecks:
       - scope: showcase-runs
         noopAction: noop-unchanged-snapshot
         classifier: node "$GITHUB_WORKSPACE/scripts/classify-showcase-runs.mjs"
-      # Not a verdict but what the agent composes the snapshot from, because it has no GitHub token: exit code 0, or 2 when GitHub cannot be read.
+      # Not a verdict but what the agent composes the snapshot from, because it has no GitHub token: exit code 0, or 2 when that fails in any way (node would exit 1
+      # for a crash, and 1 is drift).
       - scope: showcase-runs
     acceptCommands:
       - |-

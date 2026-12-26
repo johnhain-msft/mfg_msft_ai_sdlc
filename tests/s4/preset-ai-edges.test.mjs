@@ -415,7 +415,7 @@ test("AC64-AC66: the showcase edge writes the exact provenance object, captures 
   assert.deepEqual(showcase.buildCommands, ["node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json", "npm run build:experiences"]);
   assert.deepEqual(showcase.preflightCommands, [
     'gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100"',
-    "node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates",
+    "node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates || exit 2",
   ]);
 });
 
