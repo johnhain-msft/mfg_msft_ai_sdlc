@@ -193,7 +193,7 @@ test("AC75: every prompt states the branch, the editable and the forbidden paths
     const flat = body.replace(/\s+/g, " ");
     assert.ok(flat.includes("Run these from `$GITHUB_WORKSPACE/portfolio`, in this order, after your edits"), `${spec.id}: the order of the commands`);
     assert.ok(body.indexOf("git commit") < body.indexOf("create_pull_request"), `${spec.id}: the commit comes first`);
-    assert.ok(flat.includes("leave the worktree clean and make no commit"), `${spec.id}: nothing to adapt`);
+    assert.ok(flat.includes("leave the worktree clean, make no commit and call the `noop` tool with the reason"), `${spec.id}: nothing to adapt`);
     assert.ok(flat.includes("leave the worktree exactly as it is"), `${spec.id}: noop leaves the worktree as it is`);
     assert.ok(flat.includes("Its body lists `previous_sha..upstream_sha`, the `correlation_id` of `dispatch-inputs.json`, the adapted modules and Studio labs, and anything a reviewer must check by hand"), `${spec.id}: the pull-request body`);
   }
