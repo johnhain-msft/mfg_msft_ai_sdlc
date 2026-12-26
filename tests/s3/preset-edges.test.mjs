@@ -33,6 +33,10 @@ const CENTRAL_OF_PRESET = "johnhain-msft/mfg_msft_ai_sdlc";
 const scriptOf = (command) => /\$GITHUB_WORKSPACE\/([^"]+\.mjs)/.exec(command)?.[1];
 const scriptPaths = [...new Set(manifest.flatMap((edge) => [...edge.preflightCommands, ...(edge.preflightChecks ?? []).map((check) => check.classifier ?? "")]).map(scriptOf).filter(Boolean))];
 const scripts = Object.fromEntries(scriptPaths.map((file) => [file, fs.readFileSync(abs(file), "utf8")]));
+// A command may also name a script of the downstream, which its checkout has to hold; the checkout of these tests is a fake, so the workspace has an empty one.
+const downstreamScripts = Object.fromEntries(
+  manifest.flatMap((edge) => edge.preflightCommands.flatMap((command) => (/^node ([\w./-]+\.mjs)/.exec(command)?.slice(1) ?? []).map((file) => [`${edge.downstreamRepo.split("/")[1]}/${file}`, ""]))),
+);
 
 function world(key, { stored, upstream = {}, downstream = {} } = {}) {
   const entry = byKey[key];
@@ -44,7 +48,7 @@ function world(key, { stored, upstream = {}, downstream = {} } = {}) {
     state: stored ?? state({ portfolioMainSha: MAIN }, entry),
     upstream: { head: headOf(key), ...upstream },
     downstream: { head: MAIN, ...downstream },
-    workspaceFiles: scripts,
+    workspaceFiles: { ...scripts, ...downstreamScripts },
   });
 }
 
@@ -157,9 +161,11 @@ const PREFLIGHT = {
     { changes: [false, true], scope: "studio-only" },
     { changes: [true, true], scope: "both" },
   ],
+  // the second command collects what the agent needs: only the first one, the runs listing, decides
   "pipeline-showcase": [
-    { changes: [false], noop: "noop-unchanged-snapshot" },
-    { changes: [true], scope: "showcase-runs" },
+    { changes: [false, false], noop: "noop-unchanged-snapshot" },
+    { changes: [false, true], noop: "noop-unchanged-snapshot" },
+    { changes: [true, false], scope: "showcase-runs" },
   ],
 };
 

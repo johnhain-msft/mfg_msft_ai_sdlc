@@ -244,8 +244,9 @@ jobs:
             importCommands: []
             preflightCommands:
               - gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100"
+              - node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates
             buildCommands:
-              - node experiences/pipeline-showcase/capture/fetch-run-data.mjs
+              - node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json
               - npm run build:experiences
             verifyCommands:
               - npm run build:workshop

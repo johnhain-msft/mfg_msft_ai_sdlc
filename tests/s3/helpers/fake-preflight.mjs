@@ -67,6 +67,7 @@ function answerOf(command, changed) {
   if (/sync:workshop-source/.test(command)) return { code: 1, stdout: changed ? CHANGED_REPORT : CLEAN_REPORT }; // a report-shaped command: a classifier reads it
   if (/lab-studio-drift\.mjs/.test(command)) return { code: Number(changed), stdout: `${JSON.stringify(changed ? DRIFT : IN_SYNC)}\n` }; // a helper whose exit code is the verdict
   if (/^gh api /.test(command)) return { code: 0, stdout: JSON.stringify({ total_count: 1, workflow_runs: [{ id: changed ? 41 : 40, name: "build", status: "completed", conclusion: "success" }] }) }; // a listing for a classifier
+  if (/fetch-run-data\.mjs --candidates$/.test(command)) return { code: 0, stdout: '{"choices": []}\n' }; // what the agent composes a snapshot from: it exits 0 whatever it found
   if (/^git /.test(command)) return { code: Number(changed), stdout: "" }; // a plain command whose exit code is the verdict
   throw new Error(`the fake has no answer for the command ${command}`);
 }
