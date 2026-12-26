@@ -276,7 +276,8 @@ post-steps:
   - name: "post-run check: committed provenance records upstream_sha"
     run: |-
       # post-run check: committed provenance records upstream_sha
-      if [ "$AGENT_HEAD_SHA" != "$BASE_SHA" ]; then
+      # HEAD and not AGENT_HEAD_SHA: in a dry run HEAD holds what the agent left uncommitted
+      if [ "$(git rev-parse HEAD)" != "$BASE_SHA" ]; then
         node --input-type=module -e '
         import { readFileSync } from "node:fs";
         const root = process.env.GITHUB_WORKSPACE + "/portfolio/";
