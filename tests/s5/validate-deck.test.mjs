@@ -791,6 +791,12 @@ test("the deck names the engine ai-sdlc-factory and its version, never the old r
   const named = new Set((everyContentFile().map((f) => f.text).join("\n").match(/ai-sdlc-factory v(\d+\.\d+\.\d+)/g) || []).map((m) => m.match(/v(.+)$/)[1]));
   assert.ok(named.size >= 1, "the deck states the engine version");
   for (const version of named) assert.ok(atLeast(semver(version), semver(pin[1])), `the deck documents ai-sdlc-factory v${version}, which is older than the v${pin[1]} that package.json pins`);
+  // the presenter says the version in words
+  const digits = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+  const spoken = new RegExp(`version ${Array(3).fill(`(${digits.join("|")})`).join(" point ")}`, "gi");
+  const said = everyContentFile().flatMap(({ file, text }) => [...text.matchAll(spoken)].map((m) => ({ file, version: m.slice(1).map((word) => digits.indexOf(word.toLowerCase())) })));
+  assert.ok(said.length >= 1, "the script says the engine version");
+  for (const { file, version } of said) assert.ok(atLeast(version, semver(pin[1])), `${file} has the presenter say version ${version.join(".")}, which is older than the v${pin[1]} that package.json pins`);
 });
 
 test("slide 8 lists every edge of sdlc.yaml in the card of its mode, and the script gives the same counts", () => {

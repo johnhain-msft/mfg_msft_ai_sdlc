@@ -12,7 +12,7 @@ On the left is the instance, this repository. It holds the manifest, the instruc
 
 DO: Point at the right list.
 
-On the right is the engine, a public package called ai-sdlc-factory. This repository pins it at version zero point two point zero by tag, and the lockfile records the exact commit. It installs three commands: reconcile renders and compiles the workflows, bootstrap sets the fleet up, and onboard adds a repository. It also exports a small public API, a script kit and a drift library, and that is the only surface this repository's helper scripts may import.
+On the right is the engine, a public package called ai-sdlc-factory. This repository pins it at version zero point three point two by tag, and the lockfile records the exact commit. It installs three commands: reconcile renders and compiles the workflows, bootstrap sets the fleet up, and onboard adds a repository. It also exports a small public API, a script kit and a drift library, and that is the only surface this repository's helper scripts may import.
 
 Because the engine is public, a job that installs it uses a plain npm ci that ignores install scripts, and no token is minted for it. I'll show the one manifest block that controls that when we reach S5.
 
@@ -94,7 +94,7 @@ CLICK: Press Start over. Answer No, then Yes.
 
 With no single import script, the answer is usually AI-adaptation, because the upstream change needs editing across files: workshop pages, lab pages, and tests that pin a revision. The agent may edit only the files on that edge's allowed list. Afterward the immutable-gates script checks that locked files show zero diff and that protected blocks in the companion tests are byte for byte identical.
 
-Version zero point two point zero adjusted that agent's sandbox in two ways. It may now run cd, which its prompt tells it to start its commands with, and an edge can list extra executables in agent sandbox bash commands. Even there, curl, gh and wget remain refused, and the shell still refuses redirections, so files are written with the edit tool. As with drift, an edge can also name its own model.
+That agent's sandbox has two allowances of its own. It may run cd, which its prompt tells it to start its commands with, and an edge can list extra executables in agent sandbox bash commands. Even there, curl, gh and wget remain refused, and the shell still refuses redirections, so files are written with the edit tool. As with drift, an edge can also name its own model.
 
 CLICK: Press copilot-lab, then pipeline-showcase.
 

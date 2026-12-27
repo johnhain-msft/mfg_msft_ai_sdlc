@@ -8,7 +8,7 @@ Thanks for joining. Over the next thirty minutes I'll show you how a fleet of re
 
 I look after a handful of technical repositories: workshops, labs, a reference architecture. They lean on vendor documentation that changes often, and a portfolio site embeds their compiled output. Two things go wrong. The upstream content goes stale, and then the portfolio falls behind the upstream.
 
-The project is called mfg_msft_ai_sdlc, and it's deliberately two things. This repository is the live instance, and it holds only what is particular to this fleet. The machinery that turns that data into workflows is a separate, public package called ai-sdlc-factory, at version zero point two point zero, and this repository installs it like any other dependency. Underneath both sit a GitHub App, GitHub Actions, and GitHub Agentic Workflows, or gh-aw.
+The project is called mfg_msft_ai_sdlc, and it's deliberately two things. This repository is the live instance, and it holds only what is particular to this fleet. The machinery that turns that data into workflows is a separate, public package called ai-sdlc-factory, at version zero point three point two, and this repository installs it like any other dependency. Underneath both sit a GitHub App, GitHub Actions, and GitHub Agentic Workflows, or gh-aw.
 
 The chips along the bottom are the three promises. The first names the engine and its version, so you always know which code is rendering your workflows. The second is that there's no server to patch and no database to back up. The third is that a person merges every pull request.
 
