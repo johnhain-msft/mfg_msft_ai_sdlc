@@ -7,10 +7,12 @@
 //  gh   `extension install` and `extension list` keep the installed extensions the way the real CLI finds them (see below), `aw` succeeds,
 //       `api` succeeds for a GET and is refused for any other method; every other subcommand (pr, issue, workflow, release, label, ...)
 //       is a write and is refused.
-//  npm  every command succeeds unless its arguments are listed in SDLC_S2_NPM_FAIL; it logs GH_DATA_DIR for each call.
+//  npm  every command succeeds unless its arguments are listed in SDLC_S2_NPM_FAIL; it logs GH_DATA_DIR for each call. `install --prefix <dir>
+//       <package>@<version>` leaves the package's manifest and its command in <dir>/node_modules, where the real npm puts them.
 //  git  `push` is refused; everything else runs the real git.
 // Every call is appended to the log as one JSON line: { tool, args, cwd, GH_DATA_DIR, XDG_DATA_HOME, write }, and a gh or npm call also
 // says which extension directory its process resolves (`dataDir`) and which version of the gh-aw extension that directory holds (`ghAwVersion`).
+// An npm call also says which version of the Vally CLI its process finds first on PATH (`vallyVersion`).
 //
 // Where gh keeps its extensions is the one thing here that is not a recording: the real CLI looks in $XDG_DATA_HOME/gh, else (Windows)
 // %LocalAppData%/GitHub CLI, else ~/.local/share/gh, and has no GH_DATA_DIR variable at all (`gh help environment` of gh 2.103.3 lists none,
@@ -64,9 +66,28 @@ function readExtensions() {
 
 const installedIn = (dataDir) => readExtensions()[dataDir] ?? {};
 
+/** The version of the first Vally CLI on PATH, read from the manifest of its package (the lab's own tests find it the same way), or null. */
+function vallyOnPath() {
+  for (const directory of (process.env.PATH ?? process.env.Path ?? "").split(path.delimiter)) {
+    const manifest = path.join(directory, "..", "@microsoft", "vally-cli", "package.json");
+    if (directory !== "" && fs.existsSync(path.join(directory, "vally")) && fs.existsSync(manifest)) return JSON.parse(fs.readFileSync(manifest, "utf8")).version;
+  }
+  return null;
+}
+
+/** `npm install --prefix <dir> <package>@<version>`: the package's manifest and its command, in the layout of the real npm. */
+function installPackage() {
+  const [, name, version] = /^(@?[^@]+)@(.+)$/.exec(args.at(-1)) ?? [];
+  const modules = path.join(args[args.indexOf("--prefix") + 1], "node_modules");
+  fs.mkdirSync(path.join(modules, ...name.split("/")), { recursive: true });
+  fs.mkdirSync(path.join(modules, ".bin"), { recursive: true });
+  fs.writeFileSync(path.join(modules, ...name.split("/"), "package.json"), `${JSON.stringify({ name, version })}\n`);
+  fs.writeFileSync(path.join(modules, ".bin", name.split("/").pop().replace(/-cli$/, "")), "");
+}
+
 function record(extra = {}) {
   const dataDir = tool === "gh" || tool === "npm" ? ghDataDir() : null;
-  const seen = dataDir === null ? {} : { dataDir, ghAwVersion: installedIn(dataDir).aw?.tag ?? null };
+  const seen = dataDir === null ? {} : { dataDir, ghAwVersion: installedIn(dataDir).aw?.tag ?? null, ...(tool === "npm" ? { vallyVersion: vallyOnPath() } : {}) };
   const line = `${JSON.stringify({ tool, args, cwd: process.cwd(), GH_DATA_DIR: process.env.GH_DATA_DIR ?? null, XDG_DATA_HOME: process.env.XDG_DATA_HOME ?? null, ...seen, write: false, ...extra })}\n`;
   for (const logFile of logFiles) fs.appendFileSync(logFile, line);
 }
@@ -139,6 +160,7 @@ function main() {
       process.stderr.write(`npm shim: '${joined}' was told to fail\n`);
       return 1;
     }
+    if (args[0] === "install" && args.includes("--prefix")) installPackage();
     return 0;
   }
   if (tool === "git") {

@@ -2,6 +2,7 @@
 // `gh extension install github/gh-aw --pin v0.86.2` has installed the pinned extension into it, so that the orchestrator's own gh-aw
 // and its lockfiles are never downgraded; it covers the three test files that the registry names, and exits 1 if one is absent.
 // The command is the one the preset ships (sdlc.yaml, rendered into post-steps), run under bash with recording gh and npm shims.
+// Between the two npm commands it installs the Vally CLI that the lab's registry names, which the lab's suite requires wherever CI is set.
 //
 // gh has no GH_DATA_DIR: it finds its extensions through XDG_DATA_HOME (else LocalAppData on Windows, else ~/.local/share/gh), so the
 // command also exports XDG_DATA_HOME="$GH_DATA_DIR". A test that only compared the GH_DATA_DIR value that a shim reported would pass on
@@ -17,11 +18,20 @@ import { labFiles } from "./helpers/lab-fixture.mjs";
 
 const REQUIRED_TESTS = ["tests/content-currency/registry-consumed.test.ts", "tests/lab-structure/lab10-contract.test.ts", "tests/workshop/time-budget.test.ts"];
 const PIN = ["extension", "install", "github/gh-aw", "--pin", "v0.86.2"];
+const REGISTRY = "docs/_meta/registry.yaml";
+/** The lab fixture with the key of its registry that only the gate reads, or with `line` in its place. */
+const gateFiles = (line = 'vally_cli_version: "0.21.0"\n') => {
+  const files = labFiles();
+  return { ...files, [REGISTRY]: `${files[REGISTRY]}\n${line}` };
+};
 const forward = (value) => value.replace(/\\/g, "/");
 
 const isolatedCommand = (key) => driftPreset(key).driftAudit.verifyCommands[1];
 const afterwards = (command) => `${command}\necho "PARENT_AFTER=\${GH_DATA_DIR-unset} \${XDG_DATA_HOME-unset}"`;
 const ghCalls = (gate) => gate.shims.calls("gh").filter((call) => call.args[0] === "extension");
+/** A call as its tool and arguments, with the fresh directory of the gate (another one in every run) written as <gate>. */
+const spoken = (call) => [call.tool, ...call.args.map((argument) => forward(argument).replace(/^.*(?=\/vally$)/, "<gate>"))];
+const installsVally = (version) => ["npm", "install", "--prefix", "<gate>/vally", "--no-audit", "--no-fund", `@microsoft/vally-cli@${version}`];
 
 /**
  * The environment of the job before the gate: a home directory of its own, so that the default extension directory of the shim is inside
@@ -47,7 +57,7 @@ for (const [key, dataHome] of [["copilot-lab", true], ["self-improving-agents", 
     const command = isolatedCommand(key);
     assert.ok(command.includes("gh extension install github/gh-aw --pin v0.86.2"), "the pin of the registry");
     assert.equal(driftWorkflow(key).frontmatter["post-steps"][1].run, command, "and it is the rendered post-step");
-    const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: labFiles() });
+    const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: gateFiles() });
     const home = tempDir("sdlc-s2-gh-home-");
     try {
       const env = runnerEnv(home, dataHome ? path.join(home, "orchestrator-data") : undefined);
@@ -58,17 +68,17 @@ for (const [key, dataHome] of [["copilot-lab", true], ["self-improving-agents", 
       const outcome = await gate.runScript(afterwards(command), { env, workingDirectory: "day-in-the-life-copilot-lab" });
       assert.equal(outcome.code, 0, outcome.stderr);
       const calls = gate.shims.log().slice(before);
-      assert.deepEqual(calls.map((call) => [call.tool, ...call.args]), [["gh", ...PIN], ["npm", "ci"], ["npm", "test"]], "in this order, and nothing else");
+      assert.deepEqual(calls.map(spoken), [["gh", ...PIN], ["npm", "ci"], installsVally("0.21.0"), ["npm", "test"]], "in this order, and nothing else");
       for (const call of calls) assert.equal(call.cwd.replace(/\\/g, "/").endsWith("day-in-the-life-copilot-lab"), true, "inside the target checkout");
 
       // the effect: the install went to a directory that is not the runner's own, and npm ci and npm test ran with that directory
       const [install, ...npm] = calls;
       assert.notEqual(install.dataDir, orchestratorDir, "the pinned extension was not installed where the orchestrator's gh finds its own");
       assert.deepEqual(gate.shims.extensions(), { [orchestratorDir]: { aw: { repository: "github/gh-aw", tag: "v1.0.1" } }, [install.dataDir]: { aw: { repository: "github/gh-aw", tag: "v0.86.2" } } }, "one extension directory per gh-aw version");
-      assert.deepEqual(npm.map((call) => call.dataDir), [install.dataDir, install.dataDir], "npm ci and npm test resolve the same directory");
-      assert.deepEqual(npm.map((call) => call.ghAwVersion), ["v0.86.2", "v0.86.2"], "so the gh aw that the lab's tests call is the pinned one");
+      assert.deepEqual([...new Set(npm.map((call) => call.dataDir))], [install.dataDir], "npm ci and npm test resolve the same directory");
+      assert.deepEqual([...new Set(npm.map((call) => call.ghAwVersion))], ["v0.86.2"], "so the gh aw that the lab's tests call is the pinned one");
       const fresh = new Set(calls.map((call) => call.XDG_DATA_HOME));
-      assert.equal(fresh.size, 1, "all three ran under the same XDG_DATA_HOME");
+      assert.equal(fresh.size, 1, "all of them ran under the same XDG_DATA_HOME");
       assert.ok(calls.every((call) => call.GH_DATA_DIR === call.XDG_DATA_HOME), "which is the GH_DATA_DIR of the gate");
       assert.notEqual([...fresh][0], env.XDG_DATA_HOME ?? null, "and is not the one that the parent had");
       assert.equal(calls.every((call) => /sdlc-s2/.test(call.GH_DATA_DIR) === false && call.GH_DATA_DIR !== ""), true, "a fresh mktemp -d directory, not a name this suite chose");
@@ -89,8 +99,8 @@ for (const [key, dataHome] of [["copilot-lab", true], ["self-improving-agents", 
     assert.equal(defect.includes("XDG_DATA_HOME"), false);
     const home = tempDir("sdlc-s2-gh-home-");
     const env = runnerEnv(home, dataHome ? path.join(home, "orchestrator-data") : undefined);
-    const withOrchestrator = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: labFiles() });
-    const clean = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: labFiles() });
+    const withOrchestrator = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: gateFiles() });
+    const clean = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: gateFiles() });
     try {
       await installOrchestratorExtension(withOrchestrator, env);
       const refused = await withOrchestrator.runScript(defect, { env, workingDirectory: "day-in-the-life-copilot-lab" });
@@ -109,7 +119,7 @@ for (const [key, dataHome] of [["copilot-lab", true], ["self-improving-agents", 
 
 test("AC24: with no GH_DATA_DIR or XDG_DATA_HOME in the parent the subshell still gets both, and the parent has neither afterwards", { skip: BASH_SKIP }, async () => {
   for (const key of ["copilot-lab", "self-improving-agents"]) {
-    const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: labFiles() });
+    const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: gateFiles() });
     try {
       const outcome = await gate.runScript(afterwards(isolatedCommand(key)), { env: { GH_TOKEN: "ghs_fixturetoken" }, workingDirectory: "day-in-the-life-copilot-lab" });
       assert.equal(outcome.code, 0, outcome.stderr);
@@ -123,9 +133,38 @@ test("AC24: with no GH_DATA_DIR or XDG_DATA_HOME in the parent the subshell stil
 });
 
 for (const key of ["copilot-lab", "self-improving-agents"]) {
+  // Run 52105667225 (issue #54): the lab's suite fails in CI without the Vally release of its registry, and the gate did not install it.
+  test(`AC24: npm test of the gate of ${key} finds the Vally CLI that the registry names, however the registry writes the version`, { skip: BASH_SKIP }, async () => {
+    for (const [written, version] of [['"7.8.9"', "7.8.9"], ["7.8.9-beta.1 # a note", "7.8.9-beta.1"]]) {
+      const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: gateFiles(`vally_cli_version: ${written}\n`) });
+      try {
+        const outcome = await gate.runScript(isolatedCommand(key), { env: { GH_TOKEN: "ghs_fixturetoken" }, workingDirectory: "day-in-the-life-copilot-lab" });
+        assert.equal(outcome.code, 0, outcome.stderr);
+        assert.deepEqual(gate.shims.calls("npm").map(spoken), [["npm", "ci"], installsVally(version), ["npm", "test"]]);
+        assert.equal(gate.shims.calls("npm").at(-1).vallyVersion, version, "the vally that comes first on the PATH of npm test");
+      } finally {
+        gate.cleanup();
+      }
+    }
+  });
+
+  test(`AC24: the gate of ${key} exits 1 and says why when the registry names no version of Vally, or something that is not one`, { skip: BASH_SKIP }, async () => {
+    for (const line of ["", 'vally_cli_version: "https://example.com/vally.tgz"\n', 'vally_cli_version: ""\n']) {
+      const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: gateFiles(line) });
+      try {
+        const outcome = await gate.runScript(isolatedCommand(key), { env: { GH_TOKEN: "ghs_fixturetoken" }, workingDirectory: "day-in-the-life-copilot-lab" });
+        assert.equal(outcome.code, 1, line);
+        assert.ok(outcome.stderr.includes(`${REGISTRY} names no version of the Vally CLI (vally_cli_version)`), outcome.stderr);
+        assert.deepEqual(gate.shims.calls("npm").map(spoken), [["npm", "ci"]], "nothing was installed and no test ran");
+      } finally {
+        gate.cleanup();
+      }
+    }
+  });
+
   for (const file of REQUIRED_TESTS) {
     test(`AC24: the gate of ${key} exits 1 when ${file} is absent from the target checkout, before it installs or runs anything`, { skip: BASH_SKIP }, async () => {
-      const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: labFiles() });
+      const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: gateFiles() });
       try {
         gate.remove(file);
         const outcome = await gate.runScript(isolatedCommand(key), { env: { GH_TOKEN: "ghs_fixturetoken" }, workingDirectory: "day-in-the-life-copilot-lab" });
@@ -139,18 +178,19 @@ for (const key of ["copilot-lab", "self-improving-agents"]) {
   }
 }
 
-test("AC24: a failing gh extension install, npm ci or npm test makes the gate exit 1, and nothing after the failure runs", { skip: BASH_SKIP }, async () => {
+test("AC24: a failing gh extension install, npm ci, install of Vally or npm test makes the gate exit 1, and nothing after the failure runs", { skip: BASH_SKIP }, async () => {
   const cases = [
     { env: { SDLC_S2_GH_FAIL: JSON.stringify(["extension install"]) }, ran: [["gh", "extension", "install", "github/gh-aw", "--pin", "v0.86.2"]] },
     { env: { SDLC_S2_NPM_FAIL: JSON.stringify(["ci"]) }, ran: [["gh", "extension", "install", "github/gh-aw", "--pin", "v0.86.2"], ["npm", "ci"]] },
-    { env: { SDLC_S2_NPM_FAIL: JSON.stringify(["test"]) }, ran: [["gh", "extension", "install", "github/gh-aw", "--pin", "v0.86.2"], ["npm", "ci"], ["npm", "test"]] },
+    { env: { SDLC_S2_NPM_FAIL: JSON.stringify(["install"]) }, ran: [["gh", ...PIN], ["npm", "ci"], installsVally("0.21.0")] },
+    { env: { SDLC_S2_NPM_FAIL: JSON.stringify(["test"]) }, ran: [["gh", ...PIN], ["npm", "ci"], installsVally("0.21.0"), ["npm", "test"]] },
   ];
   for (const { env, ran } of cases) {
-    const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: labFiles() });
+    const gate = createGateWorkspace({ checkoutName: "day-in-the-life-copilot-lab", files: gateFiles() });
     try {
       const outcome = await gate.runScript(isolatedCommand("copilot-lab"), { env: { GH_TOKEN: "ghs_fixturetoken", ...env }, workingDirectory: "day-in-the-life-copilot-lab" });
       assert.equal(outcome.code, 1, JSON.stringify(env));
-      assert.deepEqual(gate.shims.log().map((call) => [call.tool, ...call.args]), ran);
+      assert.deepEqual(gate.shims.log().map(spoken), ran);
     } finally {
       gate.cleanup();
     }
