@@ -147,7 +147,7 @@ test("parseRunIds reads the ids of the RUNS array of a capture script", () => {
   assert.deepEqual(parseRunIds("no runs here"), []);
 });
 
-test("planSnapshot finds the edge of the command in the manifest, its upstream and its capture command", async () => {
+test("planSnapshot finds the edge of the command in the manifest, its upstream and its capture script, which the router runs without the options of the agent's command", async () => {
   const found = await planSnapshot({ command: COMMAND, workspace: INSTANCE_ROOT, env: {}, avoid: [] });
   assert.equal(found.upstream, UPSTREAM);
   assert.deepEqual(found.listing, { owner: "ms-mfg-community", name: "github-pipeline-showcase", apiPath: `repos/${UPSTREAM}/actions/runs?per_page=100` });

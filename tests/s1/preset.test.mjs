@@ -229,7 +229,7 @@ test("AC7: the copilot-lab edge carries the sync, accept and build commands and 
 test("AC7: the pipeline-showcase edge references fetch-run-data.mjs in one of its command arrays", () => {
   const edge = edgeOf(manifest, "pipeline-showcase");
   const arrays = [edge.preflightCommands, edge.acceptCommands, edge.buildCommands];
-  assert.ok(arrays.some((commands) => commands.includes("node experiences/pipeline-showcase/capture/fetch-run-data.mjs")));
+  assert.ok(arrays.some((commands) => commands.some((command) => command.startsWith("node experiences/pipeline-showcase/capture/fetch-run-data.mjs"))));
   assert.equal(edge.provenanceFile, "experiences/pipeline-showcase/content/provenance.json");
 });
 

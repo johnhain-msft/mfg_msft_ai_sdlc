@@ -146,6 +146,10 @@ test("AC64: the showcase prompt has the agent read the saved upstream runs, upda
   const body = bodyOf(SHOWCASE).replace(/\s+/g, " ");
   assert.ok(body.includes("GET /repos/ms-mfg-community/github-pipeline-showcase/actions/runs"));
   assert.ok(body.includes("/tmp/gh-aw/agent/upstream-runs.json"));
+  assert.ok(body.includes('the runs that RUNS may name are in /tmp/gh-aw/agent/run-candidates.json, one on each line under "choices"'));
+  assert.ok(body.includes("For each entry take the newest run that shows what the entry is for"));
+  assert.ok(body.includes("The page shows the story of each entry, so rewrite it when it is not true of the run that you chose"));
+  assert.ok(body.includes('A choice with "unread" results cannot take the place of an entry that shows them: keep the run that is recorded there'));
   assert.ok(body.includes("update RUNS (the id and story of each entry, lines 15 to 27 of experiences/pipeline-showcase/capture/fetch-run-data.mjs)"));
   assert.ok(body.includes("tests/pipeline-showcase.test.ts, keeping the lines before the first describe(, every describe( header and the two locked describe blocks"));
   assert.ok(body.includes('write { "repository": "ms-mfg-community/github-pipeline-showcase", "commit": "$UPSTREAM_SHA" } to experiences/pipeline-showcase/content/provenance.json'));
@@ -155,13 +159,15 @@ test("AC64: the showcase prompt has the agent read the saved upstream runs, upda
   assert.ok(locked.includes("`findCustomerTerms`"), "the import of the sanitiser is named as locked");
 });
 
-test("AC65: the showcase prompt runs the capture script with GH_TOKEN, then build:experiences, and commits the five paths before the pull request; api.github.com is allowed", () => {
+test("AC65: the showcase prompt composes the snapshot from the collected file, with no token, then runs build:experiences, and commits the five paths before the pull request; api.github.com is allowed", () => {
   const body = bodyOf(SHOWCASE);
   const flat = body.replace(/\s+/g, " ");
-  assert.ok(flat.includes("run node experiences/pipeline-showcase/capture/fetch-run-data.mjs from the repository root with GH_TOKEN set to the GitHub App installation token in the environment"));
+  const capture = "node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json";
+  assert.ok(flat.includes(`run ${capture} from the repository root`));
+  assert.ok(!flat.includes("GH_TOKEN"), "the agent has no GitHub token, so its prompt asks for none");
   const block = promptBlock(body);
-  inOrder(block, ["provenance.json", "node experiences/pipeline-showcase/capture/fetch-run-data.mjs", "npm run build:experiences", "git add", "git commit"], "the fenced block");
-  inOrder(body, ["node experiences/pipeline-showcase/capture/fetch-run-data.mjs", "npm run build:experiences", "git commit", "create_pull_request"], "AC65");
+  inOrder(block, ["provenance.json", capture, "npm run build:experiences", "git add", "git commit"], "the fenced block");
+  inOrder(body, [capture, "npm run build:experiences", "git commit", "create_pull_request"], "AC65");
   const add = block.split("\n").find((line) => line.startsWith("git add"));
   for (const path of [
     "experiences/pipeline-showcase/content/provenance.json",

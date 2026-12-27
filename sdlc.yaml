@@ -924,17 +924,21 @@ dependencyEdges:
     importCommands: []
     preflightCommands:
       - gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100"
+      - node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates || exit 2
     # The runs listing is judged by the classifier: a completed run newer than the newest recorded run of its own workflow, or a capture that differs from the committed
     # snapshot, is drift; an unchanged snapshot is recorded as noop-unchanged-snapshot.
     preflightChecks:
       - scope: showcase-runs
         noopAction: noop-unchanged-snapshot
         classifier: node "$GITHUB_WORKSPACE/scripts/classify-showcase-runs.mjs"
+      # Not a verdict but what the agent composes the snapshot from, because it has no GitHub token: exit code 0, or 2 when that fails in any way (node would exit 1
+      # for a crash, and 1 is drift).
+      - scope: showcase-runs
     acceptCommands:
       - |-
         node --input-type=module -e 'import { writeFileSync } from "node:fs"; writeFileSync("experiences/pipeline-showcase/content/provenance.json", JSON.stringify({ repository: "ms-mfg-community/github-pipeline-showcase", commit: process.env.UPSTREAM_SHA }, null, 2) + "\n");'
     buildCommands:
-      - node experiences/pipeline-showcase/capture/fetch-run-data.mjs
+      - node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json
       - npm run build:experiences
     verifyCommands:
       - npm run build:workshop
@@ -996,20 +1000,26 @@ dependencyEdges:
         # post-run check: the upstream checkout stays read-only
         test -z "$(git -C <checkout> status --porcelain)"
     adaptationInstructions: >-
-      Inspect the new upstream Actions runs with GET /repos/ms-mfg-community/github-pipeline-showcase/actions/runs: the response is saved to /tmp/gh-aw/agent/upstream-runs.json
-      (and upstream-diff.txt lists the changed upstream files), so compare it with the RUNS list of the capture script.
+      Inspect the new upstream Actions runs: the response of GET /repos/ms-mfg-community/github-pipeline-showcase/actions/runs is saved to /tmp/gh-aw/agent/upstream-runs.json
+      (and upstream-diff.txt lists the changed upstream files), and the runs that RUNS may name are in /tmp/gh-aw/agent/run-candidates.json, one on each line under "choices".
+      Compare the choices with the RUNS list of the capture script.
       When upstream runs advanced, update RUNS (the id and story of each entry, lines 15 to 27 of experiences/pipeline-showcase/capture/fetch-run-data.mjs)
       and the matching expectations in tests/pipeline-showcase.test.ts, keeping the lines before the first describe(, every describe( header
       and the two locked describe blocks (the animated SVG and the sanitization blocks) byte for byte.
+      Take ids from the choices only. For each entry take the newest run that shows what the entry is for: its key says it (cd-waiting is a run that waits at the prod gate now,
+      cd-queued a run that is queued behind it now), and the tests say which jobs it needs. Keep the recorded run when no choice fits.
+      The page shows the story of each entry, so rewrite it when it is not true of the run that you chose.
+      A choice with "unread" results cannot take the place of an entry that shows them: keep the run that is recorded there.
       Then write { "repository": "ms-mfg-community/github-pipeline-showcase", "commit": "$UPSTREAM_SHA" } to experiences/pipeline-showcase/content/provenance.json,
-      run node experiences/pipeline-showcase/capture/fetch-run-data.mjs from the repository root with GH_TOKEN set to the GitHub App installation token in the environment,
-      and then npm run build:experiences.
+      run node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json from the repository root (it reads that file and needs no network
+      and no credentials, which you do not have), and then npm run build:experiences.
       Any non-zero exit of the capture script is a failed run: never commit run-data.json from a run that did not exit 0 (its sanitisation guard exits 1 before it writes).
       Commit provenance.json, fetch-run-data.mjs, run-data.json, tests/pipeline-showcase.test.ts and public/pipeline-showcase/** before the pull request is created.
       Note any RUNS id change in the pull request body so that pipeline-demo.svg can be re-stitched by hand (the capture scripts do not regenerate it).
     adaptation:
       preflightReports:
         - upstream-runs.json
+        - run-candidates.json
     allowedFiles:
       - experiences/pipeline-showcase/content/provenance.json
       - experiences/pipeline-showcase/capture/fetch-run-data.mjs

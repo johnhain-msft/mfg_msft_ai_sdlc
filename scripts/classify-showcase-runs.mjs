@@ -11,7 +11,7 @@
 //
 //   SDLC_PREFLIGHT_STDOUT_FILE   the standard output of `gh api`: the JSON listing
 //   SDLC_PREFLIGHT_EXIT_CODE     its exit code (anything but 0 is a failure)
-//   SDLC_PREFLIGHT_COMMAND       the command as the manifest declares it: it names the edge, its upstream and (through the edge's commands) the capture script
+//   SDLC_PREFLIGHT_COMMAND       the command as the manifest declares it: it names the edge, its upstream and (through the edge's buildCommands) the capture script
 //   GH_TOKEN                     the read-only installation token of the router, the only credential that a preflight sees
 //   GITHUB_WORKSPACE             where the manifest is
 //
@@ -82,11 +82,12 @@ export async function planSnapshot({ command, workspace, env, avoid }) {
     throw new ClassifyError(`the runs listing '${command}' names ${owner}/${name}, not the upstream ${edge.upstreamRepo}`);
   }
   let capture = null;
-  for (const text of [...(edge.preflightCommands ?? []), ...(edge.buildCommands ?? [])]) {
+  for (const text of edge.buildCommands ?? []) {
     const match = CAPTURE.exec(text);
     if (match) {
       const script = match[2].replace(/^\.\//, "");
-      capture = { command: text.trim(), script, dataFile: script.replace(/capture\/fetch-run-data\.mjs$/, "content/run-data.json") };
+      // The agent's command composes the snapshot from a file that was collected for it (--from). The router has the read token and not that file: it runs the script bare.
+      capture = { command: `node ${script}`, script, dataFile: script.replace(/capture\/fetch-run-data\.mjs$/, "content/run-data.json") };
       break;
     }
   }

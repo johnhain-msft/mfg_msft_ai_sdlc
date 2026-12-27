@@ -412,8 +412,11 @@ test("AC64-AC66: the showcase edge writes the exact provenance object, captures 
   assert.equal(showcase.acceptCommands.length, 1);
   assert.ok(showcase.acceptCommands[0].includes('JSON.stringify({ repository: "ms-mfg-community/github-pipeline-showcase", commit: process.env.UPSTREAM_SHA }, null, 2)'));
   assert.ok(showcase.acceptCommands[0].includes('"experiences/pipeline-showcase/content/provenance.json"'));
-  assert.deepEqual(showcase.buildCommands, ["node experiences/pipeline-showcase/capture/fetch-run-data.mjs", "npm run build:experiences"]);
-  assert.deepEqual(showcase.preflightCommands, ['gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100"']);
+  assert.deepEqual(showcase.buildCommands, ["node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json", "npm run build:experiences"]);
+  assert.deepEqual(showcase.preflightCommands, [
+    'gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100"',
+    "node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates || exit 2",
+  ]);
 });
 
 test("AC2: the adaptation data of the edges is the data that the helpers and the run report read (SPEC-04 schema field): the engine's own keys, and the data of the helpers under adaptation.helpers", () => {
@@ -437,5 +440,5 @@ test("AC2: the adaptation data of the edges is the data that the helpers and the
   assert.deepEqual(lab.helpers.revisionPins.constant, { file: "apps/lab-studio/client/src/labs/source.ts", name: "SOURCE_COMMIT" });
   assert.equal("labStudioDrift" in lab || "revisionPins" in lab, false, "and neither is a key of adaptation any more: the engine's schema does not know them");
   assert.deepEqual(lab.pullRequestResult, { adaptedModules: "experiences/copilot-workshop/content/m*.ts", adaptedStudioLabs: "apps/lab-studio/client/src/labs/lab*.tsx" });
-  assert.deepEqual(edgeOf(AI[1]).adaptation, { preflightReports: ["upstream-runs.json"] });
+  assert.deepEqual(edgeOf(AI[1]).adaptation, { preflightReports: ["upstream-runs.json", "run-candidates.json"] });
 });

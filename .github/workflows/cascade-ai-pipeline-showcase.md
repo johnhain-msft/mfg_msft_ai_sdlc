@@ -148,13 +148,16 @@ pre-agent-steps:
       set +e
       ( gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100" ) > /tmp/gh-aw/agent/preflight-1.txt 2>&1
       rc1=$?
+      ( node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates || exit 2 ) > /tmp/gh-aw/agent/preflight-2.txt 2>&1
+      rc2=$?
       set -e
       cp /tmp/gh-aw/agent/preflight-1.txt /tmp/gh-aw/agent/upstream-runs.json
-      printf 'preflight exit codes: %s\n' "$rc1" > /tmp/gh-aw/agent/preflight-exit-codes.txt
-      for rc in "$rc1"; do
+      cp /tmp/gh-aw/agent/preflight-2.txt /tmp/gh-aw/agent/run-candidates.json
+      printf 'preflight exit codes: %s %s\n' "$rc1" "$rc2" > /tmp/gh-aw/agent/preflight-exit-codes.txt
+      for rc in "$rc1" "$rc2"; do
         if [ "$rc" -ge 2 ]; then echo "a preflight command failed with exit code $rc" >&2; exit 2; fi
       done
-      if grep -Eq '^[[:space:]]+at[[:space:]]+[^[:space:]]' /tmp/gh-aw/agent/preflight-1.txt; then echo "a preflight report holds an uncaught-exception stack trace" >&2; exit 2; fi
+      if grep -Eq '^[[:space:]]+at[[:space:]]+[^[:space:]]' /tmp/gh-aw/agent/preflight-1.txt /tmp/gh-aw/agent/preflight-2.txt; then echo "a preflight report holds an uncaught-exception stack trace" >&2; exit 2; fi
     env:
       GH_TOKEN: ${{ github.token }}
   - name: Verify the downstream worktree is read-only so far
@@ -704,7 +707,7 @@ Adapt the downstream checkout `portfolio/` of `johnhain-msft/portfolio` to the u
 
 ## Adaptation instructions
 
-Inspect the new upstream Actions runs with GET /repos/ms-mfg-community/github-pipeline-showcase/actions/runs: the response is saved to /tmp/gh-aw/agent/upstream-runs.json (and upstream-diff.txt lists the changed upstream files), so compare it with the RUNS list of the capture script. When upstream runs advanced, update RUNS (the id and story of each entry, lines 15 to 27 of experiences/pipeline-showcase/capture/fetch-run-data.mjs) and the matching expectations in tests/pipeline-showcase.test.ts, keeping the lines before the first describe(, every describe( header and the two locked describe blocks (the animated SVG and the sanitization blocks) byte for byte. Then write { "repository": "ms-mfg-community/github-pipeline-showcase", "commit": "$UPSTREAM_SHA" } to experiences/pipeline-showcase/content/provenance.json, run node experiences/pipeline-showcase/capture/fetch-run-data.mjs from the repository root with GH_TOKEN set to the GitHub App installation token in the environment, and then npm run build:experiences. Any non-zero exit of the capture script is a failed run: never commit run-data.json from a run that did not exit 0 (its sanitisation guard exits 1 before it writes). Commit provenance.json, fetch-run-data.mjs, run-data.json, tests/pipeline-showcase.test.ts and public/pipeline-showcase/** before the pull request is created. Note any RUNS id change in the pull request body so that pipeline-demo.svg can be re-stitched by hand (the capture scripts do not regenerate it).
+Inspect the new upstream Actions runs: the response of GET /repos/ms-mfg-community/github-pipeline-showcase/actions/runs is saved to /tmp/gh-aw/agent/upstream-runs.json (and upstream-diff.txt lists the changed upstream files), and the runs that RUNS may name are in /tmp/gh-aw/agent/run-candidates.json, one on each line under "choices". Compare the choices with the RUNS list of the capture script. When upstream runs advanced, update RUNS (the id and story of each entry, lines 15 to 27 of experiences/pipeline-showcase/capture/fetch-run-data.mjs) and the matching expectations in tests/pipeline-showcase.test.ts, keeping the lines before the first describe(, every describe( header and the two locked describe blocks (the animated SVG and the sanitization blocks) byte for byte. Take ids from the choices only. For each entry take the newest run that shows what the entry is for: its key says it (cd-waiting is a run that waits at the prod gate now, cd-queued a run that is queued behind it now), and the tests say which jobs it needs. Keep the recorded run when no choice fits. The page shows the story of each entry, so rewrite it when it is not true of the run that you chose. A choice with "unread" results cannot take the place of an entry that shows them: keep the run that is recorded there. Then write { "repository": "ms-mfg-community/github-pipeline-showcase", "commit": "$UPSTREAM_SHA" } to experiences/pipeline-showcase/content/provenance.json, run node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json from the repository root (it reads that file and needs no network and no credentials, which you do not have), and then npm run build:experiences. Any non-zero exit of the capture script is a failed run: never commit run-data.json from a run that did not exit 0 (its sanitisation guard exits 1 before it writes). Commit provenance.json, fetch-run-data.mjs, run-data.json, tests/pipeline-showcase.test.ts and public/pipeline-showcase/** before the pull request is created. Note any RUNS id change in the pull request body so that pipeline-demo.svg can be re-stitched by hand (the capture scripts do not regenerate it).
 
 ## Evidence
 
@@ -714,6 +717,7 @@ Read the artifacts under `/tmp/gh-aw/agent/` first. They were captured before yo
 - `upstream-diff.txt`: the changed upstream files of `previous_sha..upstream_sha`, with their status.
 - `existing-pr.json`: the open pull request for the branch of this workflow, or `null`.
 - `upstream-runs.json` (also `preflight-1.txt`): the output of `gh api "repos/ms-mfg-community/github-pipeline-showcase/actions/runs?per_page=100"`.
+- `run-candidates.json` (also `preflight-2.txt`): the output of `node experiences/pipeline-showcase/capture/fetch-run-data.mjs --candidates || exit 2`.
 - `preflight-exit-codes.txt`: the exit codes of those commands. An exit code of 1 is a drift report for you to act on, not a failure.
 
 The variables `UPSTREAM_DIR`, `UPSTREAM_SHA`, `PREVIOUS_SHA`, `BASE_SHA` and `BRANCH_NAME` are exported for you. The upstream checkout `$UPSTREAM_DIR` is read-only: never write to it.
@@ -779,7 +783,7 @@ Run these from `$GITHUB_WORKSPACE/portfolio`, in this order, after your edits. A
 ```bash
 cd "$GITHUB_WORKSPACE/portfolio"
 node --input-type=module -e 'import { writeFileSync } from "node:fs"; writeFileSync("experiences/pipeline-showcase/content/provenance.json", JSON.stringify({ repository: "ms-mfg-community/github-pipeline-showcase", commit: process.env.UPSTREAM_SHA }, null, 2) + "\n");'
-node experiences/pipeline-showcase/capture/fetch-run-data.mjs
+node experiences/pipeline-showcase/capture/fetch-run-data.mjs --from /tmp/gh-aw/agent/run-candidates.json
 npm run build:experiences
 git add -- experiences/pipeline-showcase/capture/fetch-run-data.mjs experiences/pipeline-showcase/content/provenance.json experiences/pipeline-showcase/content/run-data.json public/pipeline-showcase tests/pipeline-showcase.test.ts
 git commit -m "feat(cascade): adapt pipeline-showcase to $UPSTREAM_SHA"

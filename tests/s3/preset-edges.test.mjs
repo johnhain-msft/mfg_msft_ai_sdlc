@@ -6,10 +6,14 @@
 // DATA of sdlc.yaml (preflightCommands and preflightChecks), so the tests below route the edges as the manifest declares them. The processes are fakes that answer for exactly those
 // commands (tests/s3/helpers/fake-preflight.mjs); what the classifiers themselves decide is tested in tests/classify-*.test.mjs.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { presetManifest } from "../helpers/instance.mjs";
 import { declaredPreflight, expanded, nativePath } from "./helpers/fake-preflight.mjs";
+import { findBash } from "./helpers/git-world.mjs";
 import { routerWorld } from "./helpers/harness.mjs";
 import { abs, fixture, presetEdges, readJson, routerMatrixEntries, sha, state } from "./helpers/fixtures.mjs";
 
@@ -33,6 +37,10 @@ const CENTRAL_OF_PRESET = "johnhain-msft/mfg_msft_ai_sdlc";
 const scriptOf = (command) => /\$GITHUB_WORKSPACE\/([^"]+\.mjs)/.exec(command)?.[1];
 const scriptPaths = [...new Set(manifest.flatMap((edge) => [...edge.preflightCommands, ...(edge.preflightChecks ?? []).map((check) => check.classifier ?? "")]).map(scriptOf).filter(Boolean))];
 const scripts = Object.fromEntries(scriptPaths.map((file) => [file, fs.readFileSync(abs(file), "utf8")]));
+// A command may also name a script of the downstream, which its checkout has to hold; the checkout of these tests is a fake, so the workspace has an empty one.
+const downstreamScripts = Object.fromEntries(
+  manifest.flatMap((edge) => edge.preflightCommands.flatMap((command) => (/^node ([\w./-]+\.mjs)/.exec(command)?.slice(1) ?? []).map((file) => [`${edge.downstreamRepo.split("/")[1]}/${file}`, ""]))),
+);
 
 function world(key, { stored, upstream = {}, downstream = {} } = {}) {
   const entry = byKey[key];
@@ -44,7 +52,7 @@ function world(key, { stored, upstream = {}, downstream = {} } = {}) {
     state: stored ?? state({ portfolioMainSha: MAIN }, entry),
     upstream: { head: headOf(key), ...upstream },
     downstream: { head: MAIN, ...downstream },
-    workspaceFiles: scripts,
+    workspaceFiles: { ...scripts, ...downstreamScripts },
   });
 }
 
@@ -157,9 +165,10 @@ const PREFLIGHT = {
     { changes: [false, true], scope: "studio-only" },
     { changes: [true, true], scope: "both" },
   ],
+  // the second command collects what the agent needs: only the first one, the runs listing, decides
   "pipeline-showcase": [
-    { changes: [false], noop: "noop-unchanged-snapshot" },
-    { changes: [true], scope: "showcase-runs" },
+    { changes: [false, false], noop: "noop-unchanged-snapshot" },
+    { changes: [true, false], scope: "showcase-runs" },
   ],
 };
 
@@ -210,4 +219,28 @@ test("AC34 the edges that declare no preflight run nothing: the four mechanical 
     assert.equal((await w.go({ preflightDeps: fake.deps })).code, 0);
     assert.deepEqual(fake.calls, [], `${key}: no process is started`);
   }
+});
+
+test("AC24 pipeline-showcase: when the runs cannot be collected the router job fails, although the listing shows newer runs: nothing is dispatched and nothing is written", async (t) => {
+  const w = world("pipeline-showcase");
+  t.after(() => w.cleanup());
+  const before = JSON.stringify(w.state());
+  const fake = declaredPreflight(declaredOf(byKey["pipeline-showcase"]), [true, false], { 1: 2 });
+  const result = await w.go({ preflightDeps: fake.deps });
+  assert.notEqual(result.code, 0);
+  assert.match(`${result.stderr}\n${result.stdout}`, /fetch-run-data\.mjs --candidates \|\| exit 2' exited with 2/);
+  assert.equal(w.stub.world.dispatches.length, 0);
+  assert.deepEqual(w.patches(), []);
+  assert.equal(JSON.stringify(w.state()), before);
+});
+
+test("AC24 pipeline-showcase: a collector that crashes exits 2, not node's own 1, which the router and the capture step would read as a report of drift", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-collector-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const command = declaredOf(byKey["pipeline-showcase"]).preflightCommands[1];
+  const script = path.join(dir, ...command.split(" ")[1].split("/"));
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  fs.writeFileSync(script, "this is not JavaScript\n");
+  const run = spawnSync(findBash(), ["--noprofile", "--norc", "-c", command], { cwd: dir, encoding: "utf8" });
+  assert.equal(run.status, 2, run.stderr);
 });
